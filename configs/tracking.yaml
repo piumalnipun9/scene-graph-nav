@@ -1,0 +1,55 @@
+# 3D object tracking (sgn/tracking). These are the defaults of sgn/tracking/config.py, i.e. the configuration
+# evaluated in docs/results.md (mean IDF1 0.960, 142 switches on 8 sequences). Keys map 1:1 to the dataclasses.
+
+shape:                      # per-object voxel model
+  max_cells: 512
+  min_cell_m: 0.01
+  min_fit_spacing_m: 0.02
+  clean_views: true
+
+life:                       # tentative -> confirmed -> dormant
+  confirm_hits: 2
+  r_init: 0.5
+  r_hit: 0.35
+  r_miss_factor: 0.6
+  r_dormant: 0.1
+  bank_size: 8
+  seen_frames: 60
+  move_jump_m: 0.5
+  move_jump_rel: 0.75
+  move_fit: 1.5
+
+score:                      # detection-to-node score and assignment
+  new_threshold: 0.3
+  sig_weight: 0.5
+  gate_dist_m: 1.0
+  gate_fit: 1.0
+  reloc_app: 0.8
+  reloc_fit: 1.0
+  reloc_size: 1.0
+
+reloc:                      # second pass: detections left new vs objects whose old place is empty
+  enabled: true
+  app: 0.72
+  fit: 1.5
+  size: 1.5
+  top: 8
+
+presence:                   # undetected but should be visible: still there?
+  enabled: true
+  cos: 0.5
+  on_surface: 0.5
+
+merge:                      # moved-object merges and split merges
+  moved: true
+  moved_app: 0.6
+  moved_fit: 1.0
+  moved_size: 1.0
+  moved_margin: 0.03
+  moved_retry_frames: 10
+  same_place: true
+  same_place_app: 0.8
+  same_place_dist_m: 0.5
+  same_place_dist_rel: 0.5
+  same_place_size: 1.5
+  same_place_fit: 1.5

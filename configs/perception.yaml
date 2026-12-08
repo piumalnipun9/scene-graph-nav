@@ -1,0 +1,31 @@
+# Perception (sgn/perception): where masks come from, and the per-detection features.
+
+segmentation:
+  backend: gt                 # gt | yoloe | yoloe_sam2 | panoptic   (gt = the sequence's own masks)
+  yoloe:
+    weights: /home/ravindu/rashmika/Novic/YoloE-26/yoloe-26l-seg-pf.pt
+    conf_thresh: 0.30
+    iou_thresh: 0.5
+    img_size: 640
+  yoloe_sam2:
+    weights: /home/ravindu/rashmika/Novic/YoloE-26/yoloe-26l-seg-pf.pt
+    conf_thresh: 0.30
+    iou_thresh: 0.5
+    img_size: 640
+    sam2:
+      config: sam2_hiera_l.yaml
+      checkpoint: /home/ravindu/Malshan/Scene-Graph-Navigation-with-Dynamic-Sensing/external/Scene-Graph-Generation/checkpoints/segment-anything-2/sam2_hiera_large.pt
+      src: /home/ravindu/Malshan/Scene-Graph-Navigation-with-Dynamic-Sensing/external/DovSG/third_party/segment-anything-2
+  panoptic:
+    model: facebook/mask2former-swin-large-ade-panoptic
+    threshold: 0.5
+
+features:
+  dino: ~/Piumal/models/dinov3-vits16plus-pretrain-lvd1689m   # DINOv3 ViT-S+/16, Hugging Face format
+  dino_size: 672
+  siglip: google/siglip-so400m-patch14-384
+  crop_context: 0.15
+  quarter: 4
+  dense_points: 256
+  min_mask_px: 300
+  fmap_grid: 21
