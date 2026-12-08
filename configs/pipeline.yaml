@@ -1,0 +1,17 @@
+# Full pipeline (main.py): which stages run, their configs, data locations.
+
+device: cuda
+
+stages:                       # run in this order; relations / naming / scene_graph are added as they are built
+  - perception
+  - tracking
+
+perception_config: configs/perception.yaml
+tracking_config: configs/tracking.yaml
+
+paths:                        # dataset roots (sgn/data/base.py); empty = SGN_<NAME>_ROOT env variable or built-in default
+  dynamic: /mnt/ravindu/rvk_HDD/Ravindu/dynamic_scenes
+  replica: ~/SceneGraphNav/datasets/replica
+  rscan: /mnt/ravindu/rvk_HDD/Ravindu/datasets/3rscan
+  det: ~/Piumal/sgn-unified/outputs/unified_sg/det
+  video: ~/Piumal/sgn-unified/outputs/unified_sg/video

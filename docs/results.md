@@ -1,0 +1,24 @@
+# Results
+
+8 sequences: 2 dynamic Infinigen houses, 2 dynamic living rooms (objects moved, carried, removed), 2 Replica rooms
+(static), 2 3RScan reference + rescan pairs (real, objects moved between captures). Ground-truth masks, every 3rd
+frame (Infinigen) / 10th (Replica, 3RScan). Same detections, frames, depth and poses for every method.
+
+| method | mean IDF1 | id switches | moved objects kept |
+|---|---|---|---|
+| **sgn.tracking** | **0.960** | **142** | **0.49** |
+| original pipeline: BoT-SORT -> instance fusion -> change monitor | 0.773 | 2270 | 0.27 |
+| same, BoT-SORT settings for sparse frames | 0.721 | 2521 | 0.24 |
+| BoT-SORT ids alone | 0.332 | 6364 | – |
+
+The tracker run from the detection caches gives exactly the ids the evaluated configuration gave
+(`tests/regression/test_reproduction.py`; all 8 sequences, 24,048 detections). The full live pipeline (features extracted on the
+fly) on `living_room_s0_ep005`: IDF1 0.975, 5 switches (cached: 0.990, 2). Tokens, SigLIP and feature maps are the same;
+the caches were built with an earlier version of the 3D lifting, whose centroids differ by 1-2 cm.
+
+On only the detections the original pipeline's fusion keeps (6 sequences): sgn.tracking 0.945 / 72 switches, original pipeline
+0.813 / 232. *moved objects kept*: share of a moved object's detections after the move that keep its earlier id.
+
+
+Reproduce: `python -m eval.benchmarks.tracking` (needs the caches; `SGN_CACHE`), and for the baseline
+`eval/baselines/original_pipeline.py` + `eval/baselines/compare.py`.
