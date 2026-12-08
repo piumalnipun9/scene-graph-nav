@@ -1,0 +1,18 @@
+# Versions the method was developed and evaluated with (Python 3.12, CUDA GPU).
+name: sgn
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - torch==2.13.0
+      - torchvision==0.28.0
+      - transformers==5.24.1
+      - numpy==2.5.5
+      - scipy==1.18.1
+      - opencv-python==5.0.0.93
+      - ultralytics==8.4.116
+      - pyyaml==6.0.4
+      - pillow==12.3.0
+      - plyfile==1.1.5
+      - pytest

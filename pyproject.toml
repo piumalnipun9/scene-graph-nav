@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sgn"
+version = "0.1.0"
+description = "Scene graphs of changing indoor scenes from posed RGB-D: perception and persistent 3D object tracking"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.4", "torchvision", "transformers>=4.56", "numpy", "scipy", "opencv-python", "pyyaml", "pillow",
+]
+
+[project.optional-dependencies]
+segmentation = ["ultralytics>=8.3"]      # YOLOE; SAM2 from its own checkout (configs/perception.yaml)
+datasets = ["plyfile"]                   # Replica semantic meshes
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["sgn*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
