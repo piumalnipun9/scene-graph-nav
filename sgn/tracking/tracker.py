@@ -105,13 +105,17 @@ class Tracker:
         return np.array([self.mem.resolve(int(t)) for t in ids], np.int64)
 
 
-def track_sequence(frames_and_dets, cfg: TrackerConfig | None = None, n_rows: int | None = None):
+def track_sequence(frames_and_dets, cfg: TrackerConfig | None = None, n_rows: int | None = None, after_step=None):
     """Run the tracker over (Frame, [Detection], rows) items. rows: where each detection's id goes in the output
-    (e.g. cache rows). -> (final ids [n_rows], Tracker)."""
+    (e.g. cache rows). after_step(ids, tracker): called after every frame (later stages, e.g. relations).
+    -> (final ids [n_rows], Tracker)."""
     trk = Tracker(cfg)
     out, where = [], []
     for frame, dets, rows in frames_and_dets:
-        out += trk.step(frame, dets)
+        ids = trk.step(frame, dets)
+        if after_step is not None:
+            after_step(ids, trk)
+        out += ids
         where += list(rows)
     pred = np.full(n_rows if n_rows is not None else len(out), -1, np.int64)
     pred[np.asarray(where, int)] = trk.final_ids(out)

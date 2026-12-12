@@ -2,12 +2,14 @@
 
 device: cuda
 
-stages:                       # run in this order; relations / naming / scene_graph are added as they are built
+stages:                       # run in this order; naming / scene_graph are added as they are built
   - perception
   - tracking
+  - relations                 # needs perception (not a detection cache); remove to track only
 
 perception_config: configs/perception.yaml
 tracking_config: configs/tracking.yaml
+relations_config: configs/relations.yaml
 
 paths:                        # dataset roots (sgn/data/base.py); empty = SGN_<NAME>_ROOT env variable or built-in default
   dynamic: /mnt/ravindu/rvk_HDD/Ravindu/dynamic_scenes

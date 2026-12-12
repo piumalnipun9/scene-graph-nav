@@ -26,6 +26,9 @@ class FrameRecord:
     detections: list[Detection]
     keep: np.ndarray                    # indices of the input masks that became detections
     parts: dict                         # DINOv3 token parts of the kept masks (for the cache)
+    masks: np.ndarray | None = None     # [n, H, W] full-resolution masks of the detections (relations stage)
+    fmap_full: object = None            # the frame's full DINOv3 map, [42, 42, d] torch (relations stage)
+    depth: np.ndarray | None = None     # full-resolution depth in metres (relations stage)
 
 
 class FeatureExtractor:
@@ -42,14 +45,14 @@ class FeatureExtractor:
         frame = Frame(index=index, c2w=c2w, K=K, depth_q=quarter_depth(depth, q), q=q,
                       fmap=DinoTokens.pooled(fmap, self.cfg.fmap_grid))
         if len(masks) == 0:
-            return FrameRecord(frame, [], np.zeros(0, int), {})
+            return FrameRecord(frame, [], np.zeros(0, int), {}, depth=depth)
         if self.device == "cuda":
             geo = lift_objects_gpu(depth, K, c2w, masks, self.rng, self.cfg.dense_points)
         else:
             geo = [object_geometry(depth, K, c2w, m, self.rng, self.cfg.dense_points) for m in masks]
         keep = np.array([i for i, g in enumerate(geo) if g is not None], int)
         if not len(keep):
-            return FrameRecord(frame, [], keep, {})
+            return FrameRecord(frame, [], keep, {}, depth=depth)
         masks = masks[keep]
         parts = self.dino.object_tokens(fmap, masks)
         tokens = object_token({"grid": parts["grid"], "mask_mean": parts["mask_mean"]})
@@ -59,7 +62,7 @@ class FeatureExtractor:
                           dense=geo[i]["dense"], mask_q=np.packbits(mq[k]), box_q=(parts["boxes"][k] / q).astype(np.float32),
                           gt_id=int(gt_ids[i]) if gt_ids is not None else -1)
                 for k, i in enumerate(keep)]
-        return FrameRecord(frame, dets, keep, parts)
+        return FrameRecord(frame, dets, keep, parts, masks=masks, fmap_full=fmap, depth=depth)
 
 
 class Perception:

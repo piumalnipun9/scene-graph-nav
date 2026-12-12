@@ -6,7 +6,8 @@
   python main.py --cache <cache.npz> --out outputs/replay          (tracking only, from a detection cache)
 
 Outputs (--out): tracks.npz (id per detection), memory_events.json (confirmed / dormant / revived / merged /
-deleted), summary.json (counts, timing; identity metrics when the sequence has ground truth).
+deleted), summary.json (counts, timing; identity metrics when the sequence has ground truth), relations.json
+(on / in / near / mounted_on edges between tracks, when the relations stage runs).
 Stages and settings: configs/pipeline.yaml, configs/perception.yaml, configs/tracking.yaml.
 """
 from __future__ import annotations
@@ -20,12 +21,15 @@ import yaml
 
 
 def perceive(seq, stride: int, pcfg, device: str, writer=None, info: dict | None = None):
-    """Frames through perception -> (Frame, [Detection], rows) for the tracker; fills info with per-detection data."""
+    """Frames through perception -> (Frame, [Detection], rows) for the tracker; fills info with per-detection data
+    (info["record"]: the current frame's perception record, for the stages after tracking)."""
     from sgn.perception.pipeline import Perception
     per = Perception(pcfg, seq, device)
     gt, det_frame, frames, labels = [], [], [], []
     for fi, i in enumerate(range(0, seq.n_frames, stride)):
         rec, lab = per(fi, i)
+        if info is not None:
+            info["record"] = rec
         rows = list(range(len(gt), len(gt) + len(rec.detections)))
         gt += [d.gt_id for d in rec.detections]
         det_frame += [fi] * len(rec.detections)
@@ -65,6 +69,13 @@ def main():
     if "tracking" not in stages:
         raise SystemExit("configs/pipeline.yaml: the tracking stage is required for now")
     tcfg = load_tracking(cfg.get("tracking_config"), device=device)
+    relations = None
+    if "relations" in stages:
+        if a.cache:
+            print("relations stage skipped: a detection cache has no images / feature maps", flush=True)
+        else:
+            from sgn.relations.stage import RelationStage, load_config as load_relations
+            relations = RelationStage(load_relations(cfg.get("relations_config"), device=device))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -85,7 +96,11 @@ def main():
                                              .get(a.segmentation)) or {})
         seq = open_sequence(a.source)
         info, writer = {}, CacheWriter() if a.save_cache else None
-        pred, trk = track_sequence(perceive(seq, a.stride, pcfg, device, writer, info), tcfg)
+        after = None
+        if relations is not None:
+            def after(ids, trk):
+                relations.step(info["record"], ids, trk.mem, info["record"].depth)
+        pred, trk = track_sequence(perceive(seq, a.stride, pcfg, device, writer, info), tcfg, after_step=after)
         gt, det_frame, frames, labels, events = info["gt"], info["det_frame"], info["frames"], info["labels"], seq.events
         name = a.source
         if writer is not None:
@@ -103,6 +118,16 @@ def main():
         from eval.metrics.tracking import decisions, evaluate
         summary.update(evaluate(gt, det_frame, np.asarray(frames), pred, mem.nodes, mem.events, events or []))
         summary.update(decisions(gt, det_frame, pred, mem.events))
+    if relations is not None:
+        from collections import Counter
+        votes = {}
+        for t, lab in zip(pred, labels):
+            votes.setdefault(int(t), Counter())[lab] += 1
+        names = {t: c.most_common(1)[0][0] for t, c in votes.items()}
+        hits = {t: sum(c.values()) for t, c in votes.items()}
+        edges = relations.edges(mem.resolve, names, hits)
+        save_json(out / "relations.json", {"edges": edges, **relations.timing()})
+        summary.update(relations=len(edges), **relations.timing())
     save_json(out / "summary.json", summary)
     print(summary, flush=True)
 

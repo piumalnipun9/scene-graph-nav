@@ -9,7 +9,7 @@ Stages (`configs/pipeline.yaml -> stages`):
 |---|---|---|
 | perception: object masks, DINOv3 / SigLIP embeddings, 3D lifting | `sgn/perception` | done |
 | 3D tracking: persistent identities, moved / removed objects | `sgn/tracking` | done |
-| relations between objects | `sgn/relations` | next |
+| relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
 | object names | `sgn/naming` | next |
 | scene graph (nodes, edges, change log) | `sgn/scene_graph` | later |
 | navigation | `sgn/navigation` | later |
@@ -27,6 +27,18 @@ stage's internals.
 | original pipeline: BoT-SORT -> instance fusion -> change monitor | 0.773 | 2270 | 0.27 |
 
 Details: `docs/results.md`. Method: `docs/method.md`. Datasets: `docs/datasets.md`.
+
+## Results (relations)
+
+RelateAnything3D's head on the tracker's DINOv3 map and voxel shapes; 3 Infinigen house episodes, edge F1:
+
+| method | on | mounted_on | near |
+|---|---|---|---|
+| **sgn.relations** | **72.2** | **69.4** | 6.9 |
+| tracker + released RelateAnything | 55.4 | 62.1 | 12.1 |
+| original pipeline: geometric rules on fused objects | 50.0 | 52.6 | **28.9** |
+
+Near follows Infinigen's "within 1.5 m" rule, which a learned relation does not. Details: `docs/relations.md`.
 
 ## Setup
 
@@ -51,7 +63,8 @@ python -m tests.regression.test_reproduction all                        # same i
 ```
 
 Outputs: `tracks.npz` (track id per detection), `memory_events.json` (confirmed / dormant / revived / merged /
-deleted), `summary.json` (counts, timing, identity metrics when there is ground truth).
+deleted), `summary.json` (counts, timing, identity metrics when there is ground truth), `relations.json` (on / in /
+near / mounted_on edges between tracks; relations stage, see `docs/relations.md`).
 
 As a library:
 
@@ -66,7 +79,7 @@ for frame, detections in stream:          # sgn.core.structures.Frame / Detectio
 
 ```
 main.py                     full pipeline (stages from configs/pipeline.yaml)
-configs/                    pipeline.yaml, perception.yaml, tracking.yaml
+configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml
 sgn/
   core/                     structures.py (Frame, Detection), camera.py, registry.py
   data/                     base.py (interface, open_sequence), infinigen.py, replica.py, rscan.py, video.py, cache.py
@@ -75,7 +88,8 @@ sgn/
     features/               dino.py, siglip.py, tokens.py, lifting.py
     pipeline.py             Perception: masks -> Frame + Detections
   tracking/                 tracker.py, memory.py, merging.py, config.py, association/, geometry/
-  relations/ naming/ scene_graph/ navigation/     (to come)
+  relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, structure.py, graph.py
+  naming/ scene_graph/ navigation/     (to come)
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies
@@ -83,5 +97,5 @@ eval/
   baselines/                original_pipeline.py (BoT-SORT + fusion + monitor), compare.py
 scripts/                    build_cache.py, download_models.sh
 tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction)
-docs/                       method.md, datasets.md, results.md
+docs/                       method.md, datasets.md, results.md, relations.md
 ```
