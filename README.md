@@ -10,7 +10,7 @@ Stages (`configs/pipeline.yaml -> stages`):
 | perception: object masks, DINOv3 / SigLIP embeddings, 3D lifting | `sgn/perception` | done |
 | 3D tracking: persistent identities, moved / removed objects | `sgn/tracking` | done |
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
-| object names | `sgn/naming` | next |
+| object names (SmolDAM, from each track's best view) | `sgn/naming` | built, not yet timed on a full run |
 | scene graph (nodes, edges, change log) | `sgn/scene_graph` | later |
 | navigation | `sgn/navigation` | later |
 

@@ -29,7 +29,7 @@ def perceive(seq, stride: int, pcfg, device: str, writer=None, info: dict | None
     for fi, i in enumerate(range(0, seq.n_frames, stride)):
         rec, lab = per(fi, i)
         if info is not None:
-            info["record"] = rec
+            info["record"], info["frame_labels"] = rec, lab
         rows = list(range(len(gt), len(gt) + len(rec.detections)))
         gt += [d.gt_id for d in rec.detections]
         det_frame += [fi] * len(rec.detections)
@@ -76,6 +76,14 @@ def main():
         else:
             from sgn.relations.stage import RelationStage, load_config as load_relations
             relations = RelationStage(load_relations(cfg.get("relations_config"), device=device))
+    naming = None
+    if "naming" in stages:
+        if a.cache:
+            print("naming stage skipped: a detection cache has no images", flush=True)
+        else:
+            from sgn.naming.stage import NamingStage
+            from sgn.naming.config import load_config as load_naming
+            naming = NamingStage(load_naming(cfg.get("naming_config"), device=device))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -97,9 +105,12 @@ def main():
         seq = open_sequence(a.source)
         info, writer = {}, CacheWriter() if a.save_cache else None
         after = None
-        if relations is not None:
+        if relations is not None or naming is not None:
             def after(ids, trk):
-                relations.step(info["record"], ids, trk.mem, info["record"].depth)
+                if relations is not None:
+                    relations.step(info["record"], ids, trk.mem, info["record"].depth)
+                if naming is not None:
+                    naming.step(info["record"], ids, trk.mem, info["frame_labels"])
         pred, trk = track_sequence(perceive(seq, a.stride, pcfg, device, writer, info), tcfg, after_step=after)
         gt, det_frame, frames, labels, events = info["gt"], info["det_frame"], info["frames"], info["labels"], seq.events
         name = a.source
@@ -118,13 +129,18 @@ def main():
         from eval.metrics.tracking import decisions, evaluate
         summary.update(evaluate(gt, det_frame, np.asarray(frames), pred, mem.nodes, mem.events, events or []))
         summary.update(decisions(gt, det_frame, pred, mem.events))
+    from collections import Counter
+    votes = {}
+    for t, lab in zip(pred, labels):
+        votes.setdefault(int(t), Counter())[lab] += 1
+    names = {t: c.most_common(1)[0][0] for t, c in votes.items()}   # the detector's class names
+    hits = {t: sum(c.values()) for t, c in votes.items()}
+    if naming is not None:
+        given = naming.finish(mem.resolve)
+        save_json(out / "names.json", {"names": {str(t): v for t, v in given.items()}, **naming.timing()})
+        names.update({t: v["name"] for t, v in given.items() if v["name"]})
+        summary.update(naming.timing())
     if relations is not None:
-        from collections import Counter
-        votes = {}
-        for t, lab in zip(pred, labels):
-            votes.setdefault(int(t), Counter())[lab] += 1
-        names = {t: c.most_common(1)[0][0] for t, c in votes.items()}
-        hits = {t: sum(c.values()) for t, c in votes.items()}
         edges = relations.edges(mem.resolve, names, hits)
         save_json(out / "relations.json", {"edges": edges, **relations.timing()})
         summary.update(relations=len(edges), **relations.timing())

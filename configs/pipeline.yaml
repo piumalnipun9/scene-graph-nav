@@ -6,10 +6,12 @@ stages:                       # run in this order; naming / scene_graph are adde
   - perception
   - tracking
   - relations                 # needs perception (not a detection cache); remove to track only
+  - naming                    # needs perception (images); SmolDAM names each track from its best view
 
 perception_config: configs/perception.yaml
 tracking_config: configs/tracking.yaml
 relations_config: configs/relations.yaml
+naming_config: configs/naming.yaml
 
 paths:                        # dataset roots (sgn/data/base.py); empty = SGN_<NAME>_ROOT env variable or built-in default
   dynamic: /mnt/ravindu/rvk_HDD/Ravindu/dynamic_scenes
