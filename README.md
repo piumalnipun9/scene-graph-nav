@@ -13,10 +13,10 @@ Stages (`configs/pipeline.yaml -> stages`):
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
 | object names (SmolDAM, from each track's best view) | `sgn/naming` | working; accuracy not evaluated here yet |
 | scene graph (nodes, edges, change log) | `sgn/scene_graph` | later |
-| navigation | `sgn/navigation` | later |
+| navigation: A* to a spot beside an object | `sgn/navigation` | planning done; driving the robot later |
 
 Each stage uses only the shared types in `sgn/core` (`Frame`, `Detection`, camera helpers), never another
-stage's internals.
+stage's internals; navigation takes the finished map (`sgn.mapping.RoomMap`).
 
 ## Results (tracking)
 
@@ -63,6 +63,8 @@ python main.py --source replica:office_4 --stride 10 --segmentation panoptic --o
 python main.py --source video:<dir> --segmentation yoloe_sam2 --out ...                    # a phone video
 python main.py --cache <cache.npz> --out ...                                               # tracking only
 
+python -m sgn.navigation.plan outputs/run --to "black books"              # a path in a finished run's map (docs/navigation.md)
+
 python scripts/build_cache.py <sequences> --stride 3                    # perception once, for benchmarks
 python -m eval.benchmarks.tracking                                      # the 8-sequence benchmark (SGN_CACHE)
 python -m tests.unit.test_tracking && python -m tests.unit.test_core    # or: pytest tests/unit
@@ -91,7 +93,7 @@ for frame, detections in stream:          # sgn.core.structures.Frame / Detectio
 
 ```
 main.py                     full pipeline (stages from configs/pipeline.yaml)
-configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, mapping.yaml
+configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, mapping.yaml, navigation.yaml
 sgn/
   core/                     structures.py (Frame, Detection), camera.py, registry.py
   data/                     base.py (interface, open_sequence), infinigen.py, replica.py, rscan.py, video.py, cache.py
@@ -102,16 +104,17 @@ sgn/
   tracking/                 tracker.py, memory.py, merging.py, config.py, association/, geometry/
   relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, structure.py, graph.py
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
-  mapping/                  stage.py (pipeline stage), room_grid.py (3D), grid2d.py (for planners)
-  scene_graph/ navigation/  (to come)
+  mapping/                  stage.py (pipeline stage), room_grid.py (3D), grid2d.py, room_map.py (for planners)
+  navigation/               plan.py (command line), planner.py, astar.py
+  scene_graph/              (to come)
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies
-  benchmarks/               tracking.py (8-sequence suite), mapping.py (room grid)
+  benchmarks/               tracking.py (8-sequence suite), mapping.py (room grid), navigation.py (paths)
   baselines/                original_pipeline.py (BoT-SORT + fusion + monitor), compare.py
 scripts/                    build_cache.py, download_models.sh
 tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction)
-docs/                       method.md, datasets.md, results.md, relations.md, mapping.md
+docs/                       method.md, datasets.md, results.md, relations.md, mapping.md, navigation.md
 ```
 
 ## Licence

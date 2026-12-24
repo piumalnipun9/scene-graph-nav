@@ -38,7 +38,7 @@ def run(name: str, cfg: MappingConfig):
             yield frame, dets, rows
 
     def after(ids, trk):
-        f = now["frame"]
+        f, st.mem = now["frame"], trk.mem
         h, w = f.shape
         masks = np.stack([np.unpackbits(d.mask_q)[:h * w].reshape(h, w) for d in now["dets"]]).astype(bool) if ids else None
         i = int(cache.frames[f.index])
@@ -115,6 +115,9 @@ def main():
         seq, st, plain, depth = run(name, cfg)
         out = Path(a.out or "outputs/mapping") / name.replace(":", "__")
         out.mkdir(parents=True, exist_ok=True)
+        nodes = seq.nodes(0)                                # names.json as main.py writes it, with ground-truth classes
+        json.dump({"names": {str(n.tid): {"name": str(nodes.get(n.gt, {}).get("class"))} for n in st.mem.nodes}},
+                  open(out / "names.json", "w"), indent=1)
         r = {"sequence": name, "frames": len(st.ms), **st.save(out)}
         if name.startswith("replica:"):
             r.update(against_mesh(seq, st))

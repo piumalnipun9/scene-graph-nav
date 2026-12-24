@@ -1,0 +1,9 @@
+# Navigation (sgn/navigation): A* on the room map, to a free spot beside an object.
+
+robot_radius_m: 0.30        # obstacles are grown by this much
+margin_m: 0.30              # within this distance beyond the radius, cells cost more ...
+margin_weight: 3.0          # ... up to this many times extra, so paths keep to the middle of free space
+goal_slack_m: 0.15          # stop anywhere at most this much further from the object than the closest possible spot
+max_goal_m: 1.5             # no spot this close to the object: report failure
+max_snap_m: 1.0             # the robot's own cell is often unseen: how far the nearest free cell may be
+through_unknown: false      # plan through cells the camera never saw

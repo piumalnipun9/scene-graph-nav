@@ -38,6 +38,7 @@ class RoomGrid:
         self.lo = np.zeros(3, np.int64)     # integer coordinates of cell [0, 0, 0]
         self.score = torch.zeros((0, 0, 0), dtype=torch.int8, device=self.dev)
         self.owner = torch.zeros((0, 0, 0), dtype=torch.int16, device=self.dev)
+        self.camera = np.zeros(3)           # world: where the camera was last
         self.cam_z: list[float] = []        # camera heights (to tell the floor from table tops)
 
     # ------------------------------------------------------------------------------------------------- geometry
@@ -80,6 +81,7 @@ class RoomGrid:
         T[:3, :3], T[:3, 3] = self.R @ c2w[:3, :3], self.R @ c2w[:3, 3]
         if not np.isfinite(T).all():
             return
+        self.camera = np.array(c2w[:3, 3], float)
         self.cam_z.append(float(T[2, 3]))
         rot = torch.as_tensor(T[:3, :3], device=self.dev).float()
         pos = torch.as_tensor(T[:3, 3], device=self.dev).float()

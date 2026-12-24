@@ -18,9 +18,18 @@ class Grid2D:
     floor_z: float                  # levelled frame
     R: np.ndarray                   # [3, 3] levelled = R @ world
 
+    def levelled(self, p_world: np.ndarray) -> np.ndarray:
+        return np.asarray(p_world, float) @ self.R.T
+
+    def on_floor(self, p_world: np.ndarray) -> np.ndarray:
+        """[3] world point -> the floor point below it (world)."""
+        q = self.levelled(p_world)
+        q[2] = self.floor_z
+        return q @ self.R
+
     def to_cell(self, p_world: np.ndarray) -> np.ndarray:
         """World points [..., 3] -> cell indices [..., 2] (may lie outside the grid)."""
-        q = np.asarray(p_world, float) @ self.R.T
+        q = self.levelled(p_world)
         return np.floor((q[..., :2] - self.origin) / self.resolution).astype(int)
 
     def to_world(self, cell: np.ndarray) -> np.ndarray:

@@ -13,6 +13,7 @@ import numpy as np
 
 from .config import MappingConfig
 from .room_grid import RoomGrid
+from .room_map import RoomMap
 
 
 class MappingStage:
@@ -52,13 +53,12 @@ class MappingStage:
         info = {"mapping_ms_median": round(float(np.median(self.ms)), 1) if self.ms else None,
                 "map_mb": round(g.bytes / 1e6, 1), "map_cells_cleared": self.n_cleared}
         try:
-            m = g.flatten()
+            room = RoomMap.of(g)
         except ValueError as e:
             print(f"mapping: {e}", flush=True)
             return info
-        np.savez_compressed(out / "room_grid.npz", score=g.score.cpu().numpy(), owner=g.owner.cpu().numpy(),
-                            lo=g.lo, voxel_m=g.s, R=g.R, state2d=m.state, owner2d=m.owner, origin2d=m.origin,
-                            floor_z=m.floor_z)
+        m = room.grid
+        room.save(out / "room_grid.npz")
         im = Image.fromarray(m.image())
         im.resize((im.width * 4, im.height * 4), Image.NEAREST).save(out / "room_map.png")
         return {**info, "map_free_m2": round(float((m.state == 0).sum()) * g.s ** 2, 1), "floor_z": round(m.floor_z, 3)}
