@@ -24,7 +24,7 @@ from .structure import structure_name
 
 @dataclass
 class RelationsConfig:
-    head: str = "/mnt/ravindu/rvk_HDD/Piumal_sgn_unified/runs/stage2/with3d/head.pt"   # RelateAnything3D head
+    head: str = "models/relate3d_head.pt"   # RelateAnything3D head
     structure: bool = True          # floor / ceiling / wall regions from depth
     every: int = 1                  # score every n-th processed frame (the pooled graph needs only a few views)
     min_hits: int = 2               # tracks with fewer matched detections are left out of the graph

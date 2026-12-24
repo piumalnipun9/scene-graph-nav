@@ -2,7 +2,7 @@
 
 device: cuda
 
-stages:                       # run in this order; naming / scene_graph are added as they are built
+stages:                       # run in this order; scene_graph is added when it is built
   - perception
   - tracking
   - relations                 # needs perception (not a detection cache); remove to track only
@@ -14,8 +14,8 @@ relations_config: configs/relations.yaml
 naming_config: configs/naming.yaml
 
 paths:                        # dataset roots (sgn/data/base.py); empty = SGN_<NAME>_ROOT env variable or built-in default
-  dynamic: /mnt/ravindu/rvk_HDD/Ravindu/dynamic_scenes
-  replica: ~/SceneGraphNav/datasets/replica
-  rscan: /mnt/ravindu/rvk_HDD/Ravindu/datasets/3rscan
-  det: ~/Piumal/sgn-unified/outputs/unified_sg/det
-  video: ~/Piumal/sgn-unified/outputs/unified_sg/video
+  dynamic: data/dynamic
+  replica: data/replica
+  rscan: data/3rscan
+  det: data/det
+  video: data/video

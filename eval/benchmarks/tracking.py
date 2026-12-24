@@ -24,7 +24,7 @@ EIGHT = ["house_s7003_v2_ep000", "house_s7003_ep000", "living_room_s0_ep004", "l
          "replica:office_4", "replica:room_2",
          "3rscan:095821f7-e2c2-2de1-9568-b9ce59920e29+095821f9-e2c2-2de1-9707-8f735cd1c148",
          "3rscan:095821f7-e2c2-2de1-9568-b9ce59920e29+095821fb-e2c2-2de1-94df-20f2cb423bcb"]
-CACHE_DIR = os.environ.get("SGN_CACHE", os.path.expanduser("~/Piumal/sgn-unified/outputs/unified_sg/cache"))
+CACHE_DIR = os.environ.get("SGN_CACHE", "data/cache")
 
 
 def run_one(args) -> tuple[str, dict, np.ndarray]:

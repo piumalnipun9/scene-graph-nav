@@ -27,11 +27,11 @@ from pathlib import Path
 import numpy as np
 
 ROOTS = {
-    "dynamic": os.environ.get("SGN_DYNAMIC_ROOT", "/mnt/ravindu/rvk_HDD/Ravindu/dynamic_scenes"),
-    "det": os.environ.get("SGN_DET_ROOT", str(Path.home() / "Piumal/sgn-unified/outputs/unified_sg/det")),
-    "video": os.environ.get("SGN_VIDEO_ROOT", str(Path.home() / "Piumal/sgn-unified/outputs/unified_sg/video")),
-    "replica": os.environ.get("SGN_REPLICA_ROOT", str(Path.home() / "SceneGraphNav/datasets/replica")),
-    "rscan": os.environ.get("SGN_RSCAN_ROOT", "/mnt/ravindu/rvk_HDD/Ravindu/datasets/3rscan"),
+    "dynamic": os.environ.get("SGN_DYNAMIC_ROOT", "data/dynamic"),
+    "det": os.environ.get("SGN_DET_ROOT", "data/det"),
+    "video": os.environ.get("SGN_VIDEO_ROOT", "data/video"),
+    "replica": os.environ.get("SGN_REPLICA_ROOT", "data/replica"),
+    "rscan": os.environ.get("SGN_RSCAN_ROOT", "data/3rscan"),
 }
 
 

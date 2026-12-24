@@ -8,12 +8,15 @@ version = "0.1.0"
 description = "Scene graphs of changing indoor scenes from posed RGB-D: perception and persistent 3D object tracking"
 readme = "README.md"
 requires-python = ">=3.10"
+license = { text = "AGPL-3.0-or-later" }
 dependencies = [
   "torch>=2.4", "torchvision", "transformers>=4.56", "numpy", "scipy", "opencv-python", "pyyaml", "pillow",
 ]
 
 [project.optional-dependencies]
 segmentation = ["ultralytics>=8.3"]      # YOLOE; SAM2 from its own checkout (configs/perception.yaml)
+relations = ["relsgg @ git+https://github.com/Maelic/RelateAnything@e4f65cc5d1085f731f3ffcde40fe7c2cccb298c4"]
+naming = ["peft", "safetensors", "huggingface_hub"]   # SmolDAM, from its own checkout (configs/naming.yaml)
 datasets = ["plyfile"]                   # Replica semantic meshes
 dev = ["pytest"]
 

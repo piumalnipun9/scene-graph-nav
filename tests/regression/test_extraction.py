@@ -10,7 +10,7 @@ import sys
 
 import numpy as np
 
-CACHE = os.environ.get("SGN_CACHE", os.path.expanduser("~/Piumal/sgn-unified/outputs/unified_sg/cache"))
+CACHE = os.environ.get("SGN_CACHE", "data/cache")
 
 
 def check(name="living_room_s0_ep005", n_frames=20):

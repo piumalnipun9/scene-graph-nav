@@ -32,8 +32,9 @@ import numpy as np
 
 from pathlib import Path
 
-MAIN_ROOT = os.environ.get("MAIN_ROOT", os.path.expanduser("~/Piumal/sgn-main"))
-CACHE = os.environ.get("SGN_CACHE", os.path.expanduser("~/Piumal/sgn-unified/outputs/unified_sg/cache"))
+# a checkout of that pipeline's main branch (evaluated: 57ffc37)
+MAIN_ROOT = os.environ.get("MAIN_ROOT", "models/original_pipeline")
+CACHE = os.environ.get("SGN_CACHE", "data/cache")
 _NOVIC = None
 SAVE_TO = None
 EMB = os.environ.get("MAIN_EMB", "siglip")   # "siglip" (cached) or "novic" (main's own CLIP crop embedder)

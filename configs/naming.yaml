@@ -1,7 +1,7 @@
 # Naming stage (sgn/naming/stage.py): SmolDAM names each track from its best view.
 
-run: /mnt/ravindu/rvk_HDD/SmolDAM/runs/H_dam_v3   # a local SmolDAM run folder, or hf:piumalnipun/SmolDAM/H_dam_v3
-smoldam_src: /mnt/ravindu/rvk_HDD/SmolDAM/code     # where the smoldam package is, if not installed
+run: hf:piumalnipun/SmolDAM/H_dam_v3   # hf:<repo>/<run>, or a local SmolDAM run folder
+smoldam_src: models/SmolDAM            # a checkout of github.com/piumalnipun9/SmolDAM
 use_hint: auto              # detector class name in the prompt: auto = only for a model trained with hints (I_hint_h)
 min_hits: 2                 # a track is named after this many matched detections
 min_view: 2500              # views smaller than this (mask pixels, halved at the image border) are not named from

@@ -1,6 +1,6 @@
 # Relations stage (sgn/relations/stage.py): RelateAnything3D's head on the tracker's DINOv3 map and voxel shapes.
 
-head: /mnt/ravindu/rvk_HDD/Piumal_sgn_unified/runs/stage2/with3d/head.pt   # RelateAnything3D head (3D cues)
+head: models/relate3d_head.pt   # RelateAnything3D head (3D cues)
 structure: true             # floor / ceiling / wall regions from depth (relations to them: "on floor", "mounted on wall")
 every: 1                    # score every n-th processed frame
 min_hits: 2                 # leave tracks with fewer detections out of the graph

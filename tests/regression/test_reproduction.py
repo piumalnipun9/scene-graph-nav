@@ -8,7 +8,7 @@ import sys
 
 import numpy as np
 
-REF = os.environ.get("SGN_REF_IDS", os.path.expanduser("~/Piumal/sgn-unified/outputs/unified_sg/m2/preds"))
+REF = os.environ.get("SGN_REF_IDS", "data/ref_ids")
 QUICK = ["living_room_s0_ep005", "replica:office_4"]
 
 

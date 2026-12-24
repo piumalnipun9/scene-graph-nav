@@ -43,10 +43,16 @@ Near follows Infinigen's "within 1.5 m" rule, which a learned relation does not.
 ## Setup
 
 ```bash
-conda env create -f environment.yml && conda activate sgn      # or: pip install -e ".[segmentation,datasets,dev]"
+conda env create -f environment.yml && conda activate sgn      # or: pip install -e ".[segmentation,naming,datasets,dev]"
 scripts/download_models.sh                                    # DINOv3 is gated: accept its licence first
 ```
-Model and dataset paths: `configs/perception.yaml`, `configs/pipeline.yaml -> paths`.
+Run everything from the repository root. Models are read from `models/` and datasets from `data/` (both git-ignored; links work);
+change the paths in `configs/perception.yaml` and `configs/pipeline.yaml -> paths`.
+
+Extra needs of two stages (remove a stage from `configs/pipeline.yaml` to run without it):
+- **relations:** `relsgg` ([RelateAnything](https://github.com/Maelic/RelateAnything); `pip install -e ".[relations]"`), and the RelateAnything3D head as
+  `models/relate3d_head.pt`. The head is not published yet.
+- **naming:** a checkout of [SmolDAM](https://github.com/piumalnipun9/SmolDAM) in `models/SmolDAM` (`download_models.sh` makes it).
 
 ## Running
 
@@ -64,7 +70,8 @@ python -m tests.regression.test_reproduction all                        # same i
 
 Outputs: `tracks.npz` (track id per detection), `memory_events.json` (confirmed / dormant / revived / merged /
 deleted), `summary.json` (counts, timing, identity metrics when there is ground truth), `relations.json` (on / in /
-near / mounted_on edges between tracks; relations stage, see `docs/relations.md`).
+near / mounted_on edges between tracks; relations stage, see `docs/relations.md`), `names.json` (a phrase per track, its
+confidence and the frame it was named from; naming stage).
 
 As a library:
 
@@ -79,7 +86,7 @@ for frame, detections in stream:          # sgn.core.structures.Frame / Detectio
 
 ```
 main.py                     full pipeline (stages from configs/pipeline.yaml)
-configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml
+configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml
 sgn/
   core/                     structures.py (Frame, Detection), camera.py, registry.py
   data/                     base.py (interface, open_sequence), infinigen.py, replica.py, rscan.py, video.py, cache.py
@@ -89,7 +96,8 @@ sgn/
     pipeline.py             Perception: masks -> Frame + Detections
   tracking/                 tracker.py, memory.py, merging.py, config.py, association/, geometry/
   relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, structure.py, graph.py
-  naming/ scene_graph/ navigation/     (to come)
+  naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
+  scene_graph/ navigation/  (to come)
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies
@@ -99,3 +107,9 @@ scripts/                    build_cache.py, download_models.sh
 tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction)
 docs/                       method.md, datasets.md, results.md, relations.md
 ```
+
+## Licence
+
+AGPL-3.0 (`LICENSE`), as [RelateAnything3D](https://github.com/piumalnipun9/RelateAnything3D), whose inference code is `sgn/relations`.
+Models and datasets keep their own licences: DINOv3 is under Meta's DINOv3 licence, and the SmolDAM weights are MIT but were trained
+on noncommercially licensed data (see its model card).

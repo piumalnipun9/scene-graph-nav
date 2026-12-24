@@ -7,7 +7,8 @@
 
 Outputs (--out): tracks.npz (id per detection), memory_events.json (confirmed / dormant / revived / merged /
 deleted), summary.json (counts, timing; identity metrics when the sequence has ground truth), relations.json
-(on / in / near / mounted_on edges between tracks, when the relations stage runs).
+(on / in / near / mounted_on edges between tracks, when the relations stage runs), names.json (a phrase per track, when
+the naming stage runs).
 Stages and settings: configs/pipeline.yaml, configs/perception.yaml, configs/tracking.yaml.
 """
 from __future__ import annotations
@@ -25,9 +26,11 @@ def perceive(seq, stride: int, pcfg, device: str, writer=None, info: dict | None
     (info["record"]: the current frame's perception record, for the stages after tracking)."""
     from sgn.perception.pipeline import Perception
     per = Perception(pcfg, seq, device)
-    gt, det_frame, frames, labels = [], [], [], []
+    gt, det_frame, frames, labels, starts, per_ms = [], [], [], [], [], []
     for fi, i in enumerate(range(0, seq.n_frames, stride)):
+        starts.append(time.perf_counter())
         rec, lab = per(fi, i)
+        per_ms.append(1000 * (time.perf_counter() - starts[-1]))
         if info is not None:
             info["record"], info["frame_labels"] = rec, lab
         rows = list(range(len(gt), len(gt) + len(rec.detections)))
@@ -40,7 +43,7 @@ def perceive(seq, stride: int, pcfg, device: str, writer=None, info: dict | None
         yield rec.frame, rec.detections, rows
     if info is not None:
         info.update(gt=np.array(gt, np.int64), det_frame=np.array(det_frame, np.int64), frames=np.array(frames),
-                    labels=labels)
+                    labels=labels, starts=starts, perception_ms=per_ms)
 
 
 def main():
@@ -124,6 +127,10 @@ def main():
     summary = {"sequence": name, "frames": int(len(frames)), "detections": int(len(pred)),
                "tracks": int(len(np.unique(pred))), "dormant_at_end": int(sum(n.state == 2 for n in mem.nodes)),
                "merges": int(sum(e == "merged" for _, _, e in mem.events)), "seconds": round(sec, 1)}
+    if not a.cache and len(info["starts"]) > 2:          # frame to frame, all stages and reading the images included
+        frame_ms = float(np.median(np.diff(info["starts"])))
+        summary.update(fps=round(1000 / frame_ms, 2), frame_ms_median=round(frame_ms, 1),
+                       perception_ms_median=round(float(np.median(info["perception_ms"])), 1))
     has_gt = len(gt) and (np.asarray(gt) >= 0).all() and not name.startswith("video")   # videos: running indices
     if has_gt:
         from eval.metrics.tracking import decisions, evaluate

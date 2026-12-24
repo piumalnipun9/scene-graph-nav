@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 @dataclass
 class FeatureConfig:
     """Per-detection features (perception/features/)."""
-    dino: str = "~/Piumal/models/dinov3-vits16plus-pretrain-lvd1689m"   # DINOv3 ViT-S+/16 (Hugging Face format)
+    dino: str = "models/dinov3-vits16plus-pretrain-lvd1689m"   # DINOv3 ViT-S+/16 (Hugging Face format)
     dino_size: int = 672            # input resolution (square)
     siglip: str = "google/siglip-so400m-patch14-384"
     crop_context: float = 0.15      # SigLIP crop = box + this share of its size on each side

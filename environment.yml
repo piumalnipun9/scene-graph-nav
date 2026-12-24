@@ -15,4 +15,5 @@ dependencies:
       - pyyaml==6.0.4
       - pillow==12.3.0
       - plyfile==1.1.5
+      - peft                    # naming stage (SmolDAM)
       - pytest
