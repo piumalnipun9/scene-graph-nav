@@ -10,7 +10,7 @@ Stages (`configs/pipeline.yaml -> stages`):
 | perception: object masks, DINOv3 / SigLIP embeddings, 3D lifting | `sgn/perception` | done |
 | 3D tracking: persistent identities, moved / removed objects | `sgn/tracking` | done |
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
-| object names (SmolDAM, from each track's best view) | `sgn/naming` | built, not yet timed on a full run |
+| object names (SmolDAM, from each track's best view) | `sgn/naming` | working; accuracy not evaluated here yet |
 | scene graph (nodes, edges, change log) | `sgn/scene_graph` | later |
 | navigation | `sgn/navigation` | later |
 
@@ -72,6 +72,9 @@ Outputs: `tracks.npz` (track id per detection), `memory_events.json` (confirmed 
 deleted), `summary.json` (counts, timing, identity metrics when there is ground truth), `relations.json` (on / in /
 near / mounted_on edges between tracks; relations stage, see `docs/relations.md`), `names.json` (a phrase per track, its
 confidence and the frame it was named from; naming stage).
+
+Speed: with all four stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
+5-7 objects in view); `summary.json` has `fps` and the time per stage. Not real time yet.
 
 As a library:
 

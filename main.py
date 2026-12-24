@@ -128,7 +128,7 @@ def main():
                "tracks": int(len(np.unique(pred))), "dormant_at_end": int(sum(n.state == 2 for n in mem.nodes)),
                "merges": int(sum(e == "merged" for _, _, e in mem.events)), "seconds": round(sec, 1)}
     if not a.cache and len(info["starts"]) > 2:          # frame to frame, all stages and reading the images included
-        frame_ms = float(np.median(np.diff(info["starts"])))
+        frame_ms = 1000 * float(np.median(np.diff(info["starts"])))
         summary.update(fps=round(1000 / frame_ms, 2), frame_ms_median=round(frame_ms, 1),
                        perception_ms_median=round(float(np.median(info["perception_ms"])), 1))
     has_gt = len(gt) and (np.asarray(gt) >= 0).all() and not name.startswith("video")   # videos: running indices
