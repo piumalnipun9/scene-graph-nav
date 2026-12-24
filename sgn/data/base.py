@@ -2,6 +2,7 @@
 
 A sequence (one reader class per dataset) has
   name, n_frames, K (3x3), W, H, events (ground-truth change events: [{"frame", "type", "objects"}], may be empty)
+  up (optional): the world's up direction, when it is not +z
   rgb(i) uint8 HxWx3, depth(i) float32 metres (0 = none), pose(i) 4x4 camera-to-world (OpenCV axes)
   object_masks(i, min_px) -> (ids [N], masks [N, H, W] bool): ground-truth instances, or saved detector masks with
                               evaluation ids; nodes(i) -> {id: {"class", "kind"}}  (kind: countable | structural)

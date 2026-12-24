@@ -9,6 +9,7 @@ Stages (`configs/pipeline.yaml -> stages`):
 |---|---|---|
 | perception: object masks, DINOv3 / SigLIP embeddings, 3D lifting | `sgn/perception` | done |
 | 3D tracking: persistent identities, moved / removed objects | `sgn/tracking` | done |
+| room map: 5 cm occupied / free / unknown grid, and its 2D map | `sgn/mapping` | done |
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
 | object names (SmolDAM, from each track's best view) | `sgn/naming` | working; accuracy not evaluated here yet |
 | scene graph (nodes, edges, change log) | `sgn/scene_graph` | later |
@@ -71,9 +72,10 @@ python -m tests.regression.test_reproduction all                        # same i
 Outputs: `tracks.npz` (track id per detection), `memory_events.json` (confirmed / dormant / revived / merged /
 deleted), `summary.json` (counts, timing, identity metrics when there is ground truth), `relations.json` (on / in /
 near / mounted_on edges between tracks; relations stage, see `docs/relations.md`), `names.json` (a phrase per track, its
-confidence and the frame it was named from; naming stage).
+confidence and the frame it was named from; naming stage), `room_grid.npz` and `room_map.png` (the room's voxel grid and 2D
+map; mapping stage, see `docs/mapping.md`).
 
-Speed: with all four stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
+Speed: with all five stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
 5-7 objects in view); `summary.json` has `fps` and the time per stage. Not real time yet.
 
 As a library:
@@ -89,7 +91,7 @@ for frame, detections in stream:          # sgn.core.structures.Frame / Detectio
 
 ```
 main.py                     full pipeline (stages from configs/pipeline.yaml)
-configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml
+configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, mapping.yaml
 sgn/
   core/                     structures.py (Frame, Detection), camera.py, registry.py
   data/                     base.py (interface, open_sequence), infinigen.py, replica.py, rscan.py, video.py, cache.py
@@ -100,15 +102,16 @@ sgn/
   tracking/                 tracker.py, memory.py, merging.py, config.py, association/, geometry/
   relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, structure.py, graph.py
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
+  mapping/                  stage.py (pipeline stage), room_grid.py (3D), grid2d.py (for planners)
   scene_graph/ navigation/  (to come)
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies
-  benchmarks/tracking.py    8-sequence suite
+  benchmarks/               tracking.py (8-sequence suite), mapping.py (room grid)
   baselines/                original_pipeline.py (BoT-SORT + fusion + monitor), compare.py
 scripts/                    build_cache.py, download_models.sh
 tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction)
-docs/                       method.md, datasets.md, results.md, relations.md
+docs/                       method.md, datasets.md, results.md, relations.md, mapping.md
 ```
 
 ## Licence

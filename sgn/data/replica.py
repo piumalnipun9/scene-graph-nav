@@ -31,6 +31,7 @@ class ReplicaSequence(LabelMapSequence):
             lab[idx] = o
         self.vlabel, self.tree = lab, cKDTree(xyz)
         info = json.load(open(base / "info_semantic.json"))
+        self.up = -np.array(info.get("gravity_dir", [0, 0, -1]), float)     # some scans are tilted (room_2 by 8.7 deg)
         cls = {c["id"]: c["name"] for c in info["classes"]}
         self._nodes = {o["id"]: {"class": cls.get(o["class_id"], "undefined")} for o in info["objects"]}
         for n in self._nodes.values():

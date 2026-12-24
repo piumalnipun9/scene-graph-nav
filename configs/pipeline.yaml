@@ -5,11 +5,13 @@ device: cuda
 stages:                       # run in this order; scene_graph is added when it is built
   - perception
   - tracking
+  - mapping                   # needs perception (depth); the 5 cm room grid and its 2D map
   - relations                 # needs perception (not a detection cache); remove to track only
   - naming                    # needs perception (images); SmolDAM names each track from its best view
 
 perception_config: configs/perception.yaml
 tracking_config: configs/tracking.yaml
+mapping_config: configs/mapping.yaml
 relations_config: configs/relations.yaml
 naming_config: configs/naming.yaml
 

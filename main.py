@@ -8,7 +8,7 @@
 Outputs (--out): tracks.npz (id per detection), memory_events.json (confirmed / dormant / revived / merged /
 deleted), summary.json (counts, timing; identity metrics when the sequence has ground truth), relations.json
 (on / in / near / mounted_on edges between tracks, when the relations stage runs), names.json (a phrase per track, when
-the naming stage runs).
+the naming stage runs), room_grid.npz and room_map.png (the room's voxel grid and 2D map, when the mapping stage runs).
 Stages and settings: configs/pipeline.yaml, configs/perception.yaml, configs/tracking.yaml.
 """
 from __future__ import annotations
@@ -87,6 +87,9 @@ def main():
             from sgn.naming.stage import NamingStage
             from sgn.naming.config import load_config as load_naming
             naming = NamingStage(load_naming(cfg.get("naming_config"), device=device))
+    mapping = None
+    if "mapping" in stages and a.cache:
+        print("mapping stage skipped: a detection cache has no full depth", flush=True)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -107,9 +110,15 @@ def main():
                                              .get(a.segmentation)) or {})
         seq = open_sequence(a.source)
         info, writer = {}, CacheWriter() if a.save_cache else None
+        if "mapping" in stages:
+            from sgn.mapping import MappingStage, load_config as load_mapping
+            mapping = MappingStage(load_mapping(cfg.get("mapping_config"), device=device), getattr(seq, "up", (0, 0, 1)))
         after = None
-        if relations is not None or naming is not None:
+        if relations is not None or naming is not None or mapping is not None:
             def after(ids, trk):
+                rec = info["record"]
+                if mapping is not None:
+                    mapping.step(rec.depth, rec.frame.K, rec.frame.c2w, rec.masks, ids, trk.mem)
                 if relations is not None:
                     relations.step(info["record"], ids, trk.mem, info["record"].depth)
                 if naming is not None:
@@ -147,6 +156,8 @@ def main():
         save_json(out / "names.json", {"names": {str(t): v for t, v in given.items()}, **naming.timing()})
         names.update({t: v["name"] for t, v in given.items() if v["name"]})
         summary.update(naming.timing())
+    if mapping is not None:
+        summary.update(mapping.save(out))
     if relations is not None:
         edges = relations.edges(mem.resolve, names, hits)
         save_json(out / "relations.json", {"edges": edges, **relations.timing()})
