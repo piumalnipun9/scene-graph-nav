@@ -2,18 +2,20 @@
 
 device: cuda
 
-stages:                       # run in this order; scene_graph is added when it is built
+stages:                       # run in this order
   - perception
   - tracking
   - mapping                   # needs perception (depth); the 5 cm room grid and its 2D map
   - relations                 # needs perception (not a detection cache); remove to track only
   - naming                    # needs perception (images); SmolDAM names each track from its best view
+  - scene_graph               # objects, relations that hold now, log of changes; uses whichever stages above run
 
 perception_config: configs/perception.yaml
 tracking_config: configs/tracking.yaml
 mapping_config: configs/mapping.yaml
 relations_config: configs/relations.yaml
 naming_config: configs/naming.yaml
+scene_graph_config: configs/scene_graph.yaml
 
 paths:                        # dataset roots (sgn/data/base.py); empty = SGN_<NAME>_ROOT env variable or built-in default
   dynamic: data/dynamic

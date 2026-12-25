@@ -57,6 +57,7 @@ class RelationStage:
             raise ValueError(f"{head}: expected a RelateAnything3D head with the DINOv3 adapter and the 3D branch")
         self.ms: list[float] = []
         self.n = 0
+        self.frames: list[int] = []         # processed-frame index of every scored frame
 
     def step(self, record, ids: list[int], mem, depth: np.ndarray) -> None:
         """record: perception's FrameRecord (full-resolution masks and DINOv3 map); ids: the tracker's identity of
@@ -72,14 +73,25 @@ class RelationStage:
         points = {i: nodes[i].V for i in set(cur) if i in nodes and len(nodes[i].V)}
         self.rel.frame(None, record.masks[keep], [cur[k] for k in keep], depth=depth, K=f.K, c2w=f.c2w,
                        points=points, fmap=record.fmap_full)
+        self.frames.append(f.index)
         self.ms.append(1000 * (time.perf_counter() - t))
 
-    def edges(self, resolve, labels: dict | None = None, hits: dict | None = None) -> list[dict]:
+    structure_name = staticmethod(structure_name)
+
+    @property
+    def floor_z(self) -> float | None:
+        """Height of the floor, once it was seen."""
+        return self.rel.structure.floor_z if self.rel.structure is not None else None
+
+    def edges(self, resolve, labels: dict | None = None, hits: dict | None = None, span: dict | None = None) -> list[dict]:
         """Edges over every frame, with ids resolved through later merges: [{subject, relation, object, score,
-        subject_label, object_label}]. hits: {track id: matched detections}, to leave out short-lived tracks."""
-        pool = self.rel.pooled(resolve=resolve)
+        subject_label, object_label}]. hits: {track id: matched detections}, to leave out short-lived tracks.
+        span: {track id: (first, last processed frame)}: only these tracks (and floor / walls), and only from frames
+        inside the spans of both."""
+        keep = None if span is None else self._within(span)
+        pool = self.rel.pooled(resolve=resolve, keep=keep)
         out = []
-        for s, r, o in sorted(self.rel.graph(resolve=resolve)):
+        for s, r, o in sorted(self.rel.graph(resolve=resolve, keep=keep)):
             if hits is not None and any(structure_name(x) is None and hits.get(x, 0) < self.cfg.min_hits
                                         for x in (s, o)):
                 continue
@@ -87,6 +99,17 @@ class RelationStage:
             out.append({"subject": int(s), "relation": r, "object": int(o), "score": round(float(sc), 4),
                         "subject_label": self.rel.name(s, labels), "object_label": self.rel.name(o, labels)})
         return out
+
+    def _within(self, span: dict):
+        def keep(frames, sub, obj):
+            f = np.asarray(self.frames)[frames]
+            ok = np.ones(len(f), bool)
+            for ids in (sub, obj):
+                u, inv = np.unique(ids, return_inverse=True)
+                lim = np.array([(0, 1 << 60) if structure_name(int(i)) else span.get(int(i), (1, 0)) for i in u]).reshape(-1, 2)
+                ok &= (f >= lim[inv, 0]) & (f <= lim[inv, 1])
+            return ok
+        return keep
 
     def timing(self) -> dict:
         return {"relation_frames": len(self.ms),

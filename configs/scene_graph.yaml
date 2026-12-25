@@ -1,0 +1,8 @@
+# Scene graph (sgn/scene_graph): nodes from tracking, names from naming, edges from relations, and the change log.
+
+min_hits: 2                 # objects detected fewer times are left out
+move_m: 0.15                # an object counts as moved when its centre is this far from its old place ...
+move_rel: 0.25              # ... and at least this share of its own size (partial views shift the centre of big objects)
+geometry: true              # an object the relations stage gives no place: on what lies right under it
+contact_m: 0.06             # ... within this height difference ...
+contact_share: 0.5          # ... under at least this share of its lowest points

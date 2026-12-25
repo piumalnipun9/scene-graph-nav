@@ -8,7 +8,7 @@
 Outputs (--out): tracks.npz (id per detection), memory_events.json (confirmed / dormant / revived / merged /
 deleted), summary.json (counts, timing; identity metrics when the sequence has ground truth), relations.json
 (on / in / near / mounted_on edges between tracks, when the relations stage runs), names.json (a phrase per track, when
-the naming stage runs), room_grid.npz and room_map.png (the room's voxel grid and 2D map, when the mapping stage runs).
+the naming stage runs), scene_graph.json, .txt and .png (scene graph stage: objects, relations that hold at the end, log of changes), room_grid.npz and room_map.png (the room's voxel grid and 2D map, when the mapping stage runs).
 Stages and settings: configs/pipeline.yaml, configs/perception.yaml, configs/tracking.yaml.
 """
 from __future__ import annotations
@@ -88,6 +88,10 @@ def main():
             from sgn.naming.config import load_config as load_naming
             naming = NamingStage(load_naming(cfg.get("naming_config"), device=device))
     mapping = None
+    graph = None
+    if "scene_graph" in stages:
+        from sgn.scene_graph import SceneGraphStage, load_config as load_graph
+        graph = SceneGraphStage(load_graph(cfg.get("scene_graph_config")))
     if "mapping" in stages and a.cache:
         print("mapping stage skipped: a detection cache has no full depth", flush=True)
     out = Path(a.out)
@@ -96,7 +100,8 @@ def main():
     t0 = time.perf_counter()
     if a.cache:
         seq = CachedSequence(a.cache)
-        pred, trk = track_sequence(iter(seq), tcfg, len(seq.gt_id))
+        after = (lambda ids, trk: graph.step(max(n.last_seen for n in trk.mem.nodes), trk.mem)) if graph is not None else None
+        pred, trk = track_sequence(iter(seq), tcfg, len(seq.gt_id), after_step=after)
         gt, det_frame, frames, labels, events = seq.gt_id, seq.det_frame, seq.frames, seq.cls, seq.events
         name = Path(a.cache).name
         if events is None:              # caches made before events were stored in them
@@ -114,7 +119,7 @@ def main():
             from sgn.mapping import MappingStage, load_config as load_mapping
             mapping = MappingStage(load_mapping(cfg.get("mapping_config"), device=device), getattr(seq, "up", (0, 0, 1)))
         after = None
-        if relations is not None or naming is not None or mapping is not None:
+        if relations is not None or naming is not None or mapping is not None or graph is not None:
             def after(ids, trk):
                 rec = info["record"]
                 if mapping is not None:
@@ -123,6 +128,8 @@ def main():
                     relations.step(info["record"], ids, trk.mem, info["record"].depth)
                 if naming is not None:
                     naming.step(info["record"], ids, trk.mem, info["frame_labels"])
+                if graph is not None:
+                    graph.step(rec.frame.index, trk.mem)
         pred, trk = track_sequence(perceive(seq, a.stride, pcfg, device, writer, info), tcfg, after_step=after)
         gt, det_frame, frames, labels, events = info["gt"], info["det_frame"], info["frames"], info["labels"], seq.events
         name = a.source
@@ -150,6 +157,7 @@ def main():
     for t, lab in zip(pred, labels):
         votes.setdefault(int(t), Counter())[lab] += 1
     names = {t: c.most_common(1)[0][0] for t, c in votes.items()}   # the detector's class names
+    classes = dict(names)
     hits = {t: sum(c.values()) for t, c in votes.items()}
     if naming is not None:
         given = naming.finish(mem.resolve)
@@ -162,6 +170,14 @@ def main():
         edges = relations.edges(mem.resolve, names, hits)
         save_json(out / "relations.json", {"edges": edges, **relations.timing()})
         summary.update(relations=len(edges), **relations.timing())
+    if graph is not None:
+        from sgn.scene_graph.draw import draw
+        g = graph.graph(mem, relations, names, classes, hits, frames)
+        g.save(out / "scene_graph.json")
+        (out / "scene_graph.txt").write_text(g.text() + "\n")
+        draw(g, out / "room_grid.npz" if mapping is not None else None).save(out / "scene_graph.png")
+        summary.update(graph_nodes=len(g.nodes), graph_edges=len(g.edges), graph_gone=sum(n.state == "gone" for n in g.nodes.values()),
+                       graph_moved=sum(x["event"] == "moved" for x in g.log), **graph.timing())
     save_json(out / "summary.json", summary)
     print(summary, flush=True)
 

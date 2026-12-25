@@ -192,8 +192,9 @@ class RelateAnything3D:
                 self.points.add(i, p[d <= np.percentile(d, 95) + 0.05])
 
     # ---------------------------------------------------------------------------------------------------- graph
-    def pooled(self, resolve=None) -> dict:
-        """{(s, o): {relation: score}} over every frame so far. resolve: id -> current id (a tracker's merges)."""
+    def pooled(self, resolve=None, keep=None) -> dict:
+        """{(s, o): {relation: score}} over every frame so far. resolve: id -> current id (a tracker's merges);
+        keep(frames, subjects, objects) -> bool array: which of the scored pairs to use."""
         r = self.records
         if not r["sub"]:
             return {}
@@ -201,12 +202,16 @@ class RelateAnything3D:
         if resolve is not None:
             fix = np.vectorize(lambda i: i if structure_name(int(i)) else resolve(int(i)), otypes=[np.int64])
             sub, obj = fix(sub), fix(obj)
-        return pooled(sub, obj, np.concatenate(r["scores"]), self.vocab)
+        sc = np.concatenate(r["scores"])
+        if keep is not None:
+            k = keep(np.concatenate(r["frame"]), sub, obj)
+            sub, obj, sc = sub[k], obj[k], sc[k]
+        return pooled(sub, obj, sc, self.vocab) if len(sub) else {}
 
-    def graph(self, thresholds: dict | None = None, structure_subjects: bool = False, resolve=None) -> set:
+    def graph(self, thresholds: dict | None = None, structure_subjects: bool = False, resolve=None, keep=None) -> set:
         """{(subject id, relation, object id)} over every frame so far (relations: on, in, near, mounted_on).
-        Floor / ceiling / wall are objects of relations only, unless structure_subjects. resolve: as pooled()."""
-        e = edges(self.pooled(resolve), thresholds or self.thresholds)
+        Floor / ceiling / wall are objects of relations only, unless structure_subjects. resolve, keep: as pooled()."""
+        e = edges(self.pooled(resolve, keep), thresholds or self.thresholds)
         return e if structure_subjects else {x for x in e if structure_name(x[0]) is None}
 
     @staticmethod

@@ -1,6 +1,7 @@
 # Naming stage (sgn/naming/stage.py): SmolDAM names each track from its best view.
 
 run: hf:piumalnipun/SmolDAM/H_dam_v3   # hf:<repo>/<run>, or a local SmolDAM run folder
+                            # (I_hint_h, which also reads the detector's label, is no better with YOLOE's labels: SmolDAM README)
 smoldam_src: models/SmolDAM            # a checkout of github.com/piumalnipun9/SmolDAM
 use_hint: auto              # detector class name in the prompt: auto = only for a model trained with hints (I_hint_h)
 min_hits: 2                 # a track is named after this many matched detections

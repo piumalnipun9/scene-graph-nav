@@ -12,7 +12,7 @@ Stages (`configs/pipeline.yaml -> stages`):
 | room map: 5 cm occupied / free / unknown grid, and its 2D map | `sgn/mapping` | done |
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
 | object names (SmolDAM, from each track's best view) | `sgn/naming` | working; accuracy not evaluated here yet |
-| scene graph (nodes, edges, change log) | `sgn/scene_graph` | later |
+| scene graph: objects, relations that hold now, change log | `sgn/scene_graph` | done; misses small moves |
 | navigation: A* to a spot beside an object, and walking there | `sgn/navigation` | done; no replanning on the way yet |
 | live robot: ROS 2 bridge, Isaac Sim Go2 | `sgn/live`, `ros2` | driving works with a finished map; live mapping later |
 
@@ -42,6 +42,19 @@ RelateAnything3D's head on the tracker's DINOv3 map and voxel shapes; 3 Infinige
 
 Near follows Infinigen's "within 1.5 m" rule, which a learned relation does not. Details: `docs/relations.md`.
 
+## Results (scene graph)
+
+Four dynamic Infinigen episodes, ground-truth masks, graph at the end of the run:
+
+| | |
+|---|---|
+| objects still there, called present | 108 / 108 |
+| objects taken away, called gone | 8 / 12 |
+| support edges ("on"), mean F1 | 0.93 |
+| moves logged | 5 / 18 |
+
+Most missed moves are short pushes, or objects the tracker gave a new id. Details: `docs/scene_graph.md`.
+
 ## Setup
 
 ```bash
@@ -53,7 +66,8 @@ change the paths in `configs/perception.yaml` and `configs/pipeline.yaml -> path
 
 Extra needs of two stages (remove a stage from `configs/pipeline.yaml` to run without it):
 - **relations:** `relsgg` ([RelateAnything](https://github.com/Maelic/RelateAnything); `pip install -e ".[relations]"`), and the RelateAnything3D head as
-  `models/relate3d_head.pt`. The head is not published yet.
+  `models/relate3d_head.pt`: `heads/ra3d_stage2_3d.pt` of [piumalnipun/RelateAnything3D](https://huggingface.co/piumalnipun/RelateAnything3D)
+  (`download_models.sh` fetches it).
 - **naming:** a checkout of [SmolDAM](https://github.com/piumalnipun9/SmolDAM) in `models/SmolDAM` (`download_models.sh` makes it).
 
 ## Running
@@ -64,6 +78,7 @@ python main.py --source replica:office_4 --stride 10 --segmentation panoptic --o
 python main.py --source video:<dir> --segmentation yoloe_sam2 --out ...                    # a phone video
 python main.py --cache <cache.npz> --out ...                                               # tracking only
 
+python -m sgn.scene_graph.show outputs/run --find "green book"            # where it is, what happened to it (docs/scene_graph.md)
 python -m sgn.navigation.plan outputs/run --to "black books"              # a path in a finished run's map (docs/navigation.md)
 python -m sgn.live.go_to outputs/run --to 12 --replica room_2            # walk there, in Isaac Sim (docs/live.md)
 
@@ -77,9 +92,9 @@ Outputs: `tracks.npz` (track id per detection), `memory_events.json` (confirmed 
 deleted), `summary.json` (counts, timing, identity metrics when there is ground truth), `relations.json` (on / in /
 near / mounted_on edges between tracks; relations stage, see `docs/relations.md`), `names.json` (a phrase per track, its
 confidence and the frame it was named from; naming stage), `room_grid.npz` and `room_map.png` (the room's voxel grid and 2D
-map; mapping stage, see `docs/mapping.md`).
+map; mapping stage, see `docs/mapping.md`), `scene_graph.json` / `.txt` / `.png` (the graph; `docs/scene_graph.md`).
 
-Speed: with all five stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
+Speed: with all stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
 5-7 objects in view); `summary.json` has `fps` and the time per stage. Not real time yet.
 
 As a library:
@@ -95,7 +110,7 @@ for frame, detections in stream:          # sgn.core.structures.Frame / Detectio
 
 ```
 main.py                     full pipeline (stages from configs/pipeline.yaml)
-configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, mapping.yaml, navigation.yaml
+configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, mapping.yaml, scene_graph.yaml, navigation.yaml
 sgn/
   core/                     structures.py (Frame, Detection), camera.py, registry.py
   data/                     base.py (interface, open_sequence), infinigen.py, replica.py, rscan.py, video.py, cache.py
@@ -109,16 +124,16 @@ sgn/
   mapping/                  stage.py (pipeline stage), room_grid.py (3D), grid2d.py, room_map.py (for planners)
   navigation/               plan.py (command line), planner.py, astar.py, follow.py (walks a path)
   live/                     client.py (Robot), go_to.py (command line), protocol.py
-  scene_graph/              (to come)
+  scene_graph/              stage.py (pipeline stage), graph.py (the graph and its questions), show.py (command line), draw.py
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies
-  benchmarks/               tracking.py (8-sequence suite), mapping.py (room grid), navigation.py (paths)
+  benchmarks/               tracking.py (8-sequence suite), mapping.py (room grid), navigation.py (paths), scene_graph.py
   baselines/                original_pipeline.py (BoT-SORT + fusion + monitor), compare.py
 ros2/                       sgn_bridge.py (runs on the ROS side), fake_robot.py (for checks)
 scripts/                    build_cache.py, download_models.sh, sim.sh (Isaac Sim)
 tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction), ros2/ (bridge)
-docs/                       method.md, datasets.md, results.md, relations.md, mapping.md, navigation.md, live.md
+docs/                       method.md, datasets.md, results.md, relations.md, mapping.md, scene_graph.md, navigation.md, live.md
 ```
 
 ## Licence

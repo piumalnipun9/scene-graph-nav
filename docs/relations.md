@@ -39,7 +39,7 @@ object of an edge.
 
 | key | |
 |---|---|
-| `head` | the RelateAnything3D head (stage 2, with 3D cues). The trained head is not published yet; without it, remove `relations` from `configs/pipeline.yaml`. |
+| `head` | the RelateAnything3D head (stage 2, with 3D cues). `scripts/download_models.sh` fetches it from [Hugging Face](https://huggingface.co/piumalnipun/RelateAnything3D). |
 | `structure` | add floor / ceiling / wall regions from depth |
 | `every` | score every n-th processed frame |
 | `min_hits` | leave short-lived tracks out of the graph |
