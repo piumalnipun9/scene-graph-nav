@@ -23,13 +23,14 @@ start)
     [ -f "$DIR/code/isaac_go2_ros2.py" ] || { echo "no simulator code in $DIR/code"; exit 1; }
     FREE=$(nvidia-smi -i "$GPU" --query-gpu=memory.free --format=csv,noheader,nounits)
     [ "$FREE" -ge "$NEED_MB" ] || { echo "GPU $GPU has only $FREE MB free, the simulator needs about $NEED_MB"; exit 1; }
-    mkdir -p "$DIR"/cache/{kit,ov,pip,glcache,computecache} "$DIR"/{logs,data}
-    docker run -d --rm --name "$NAME" --gpus "device=$GPU" --cpus "${SGN_SIM_CPUS:-12}" -p "127.0.0.1:$PORT:5601" \
+    mkdir -p "$DIR"/cache/{kit,ov,pip,glcache,computecache} "$DIR"/{logs,kit_logs,data,tmp}
+    docker run -d --rm --name "$NAME" --log-opt max-size=20m --log-opt max-file=2 --gpus "device=$GPU" --cpus "${SGN_SIM_CPUS:-12}" -p "127.0.0.1:$PORT:5601" \
         -e ACCEPT_EULA=Y -e PRIVACY_CONSENT=N -e OMNI_KIT_ALLOW_ROOT=1 -e NVIDIA_DRIVER_CAPABILITIES=all -e SERVER_IP=127.0.0.1 \
         -e ROS_DOMAIN_ID=77 -e RMW_IMPLEMENTATION=rmw_cyclonedds_cpp -e PYTHONDONTWRITEBYTECODE=1 \
         -v "$DIR/cache/kit:/isaac-sim/kit/cache" -v "$DIR/cache/ov:/root/.cache/ov" -v "$DIR/cache/pip:/root/.cache/pip" \
         -v "$DIR/cache/glcache:/root/.cache/nvidia/GLCache" -v "$DIR/cache/computecache:/root/.nv/ComputeCache" \
         -v "$DIR/logs:/root/.nvidia-omniverse/logs" -v "$DIR/data:/root/.local/share/ov/data" \
+        -v "$DIR/kit_logs:/isaac-sim/kit/logs" -v "$DIR/tmp:/tmp" \
         -v "$DIR/code:/home/ubuntu/isaac-go2-ros2" -v "$SCENES:/home/ubuntu/replica_scenes:ro" \
         -v "$PWD/ros2:/sgn/ros2:ro" -v "$PWD/sgn:/sgn/sgn:ro" --entrypoint bash "$IMAGE" -c '
             source /opt/ros/humble/setup.bash
