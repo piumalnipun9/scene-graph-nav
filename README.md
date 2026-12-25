@@ -13,7 +13,8 @@ Stages (`configs/pipeline.yaml -> stages`):
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
 | object names (SmolDAM, from each track's best view) | `sgn/naming` | working; accuracy not evaluated here yet |
 | scene graph (nodes, edges, change log) | `sgn/scene_graph` | later |
-| navigation: A* to a spot beside an object | `sgn/navigation` | planning done; driving the robot later |
+| navigation: A* to a spot beside an object, and walking there | `sgn/navigation` | done; no replanning on the way yet |
+| live robot: ROS 2 bridge, Isaac Sim Go2 | `sgn/live`, `ros2` | driving works with a finished map; live mapping later |
 
 Each stage uses only the shared types in `sgn/core` (`Frame`, `Detection`, camera helpers), never another
 stage's internals; navigation takes the finished map (`sgn.mapping.RoomMap`).
@@ -64,6 +65,7 @@ python main.py --source video:<dir> --segmentation yoloe_sam2 --out ...         
 python main.py --cache <cache.npz> --out ...                                               # tracking only
 
 python -m sgn.navigation.plan outputs/run --to "black books"              # a path in a finished run's map (docs/navigation.md)
+python -m sgn.live.go_to outputs/run --to 12 --replica room_2            # walk there, in Isaac Sim (docs/live.md)
 
 python scripts/build_cache.py <sequences> --stride 3                    # perception once, for benchmarks
 python -m eval.benchmarks.tracking                                      # the 8-sequence benchmark (SGN_CACHE)
@@ -105,16 +107,18 @@ sgn/
   relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, structure.py, graph.py
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
   mapping/                  stage.py (pipeline stage), room_grid.py (3D), grid2d.py, room_map.py (for planners)
-  navigation/               plan.py (command line), planner.py, astar.py
+  navigation/               plan.py (command line), planner.py, astar.py, follow.py (walks a path)
+  live/                     client.py (Robot), go_to.py (command line), protocol.py
   scene_graph/              (to come)
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies
   benchmarks/               tracking.py (8-sequence suite), mapping.py (room grid), navigation.py (paths)
   baselines/                original_pipeline.py (BoT-SORT + fusion + monitor), compare.py
-scripts/                    build_cache.py, download_models.sh
-tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction)
-docs/                       method.md, datasets.md, results.md, relations.md, mapping.md, navigation.md
+ros2/                       sgn_bridge.py (runs on the ROS side), fake_robot.py (for checks)
+scripts/                    build_cache.py, download_models.sh, sim.sh (Isaac Sim)
+tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction), ros2/ (bridge)
+docs/                       method.md, datasets.md, results.md, relations.md, mapping.md, navigation.md, live.md
 ```
 
 ## Licence

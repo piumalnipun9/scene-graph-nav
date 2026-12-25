@@ -8,32 +8,43 @@ from sgn.live import Robot, protocol
 from sgn.navigation.follow import DONE, STUCK, Follower
 
 
-def _simulate(f, x=0.0, y=0.0, yaw=0.0, gain=1.0, steps=4000, dt=0.05):
-    out, v, w = [], 0.0, 0.0
+def _simulate(f, x=0.0, y=0.0, yaw=0.0, gain=1.0, drift=(0.0, 0.0), steps=4000, dt=0.05):
+    """drift: speed (forward, left) the robot gets by itself while it turns, per rad/s."""
+    out, v = [], np.zeros(3)
     for k in range(steps):
-        a, b = f.step(x, y, yaw, k * dt)
+        cmd = np.array(f.step(x, y, yaw, k * dt))
         if f.finished:
             break
-        v, w = v + 0.3 * (gain * a - v), w + 0.3 * (gain * b - w)           # answers late, like a walking robot
-        x, y, yaw = x + v * np.cos(yaw) * dt, y + v * np.sin(yaw) * dt, yaw + w * dt
+        v += 0.3 * (gain * cmd - v)                                         # answers late, like a walking robot
+        a, b = v[0] + drift[0] * abs(v[2]), v[1] + drift[1] * abs(v[2])
+        x, y = x + (a * np.cos(yaw) - b * np.sin(yaw)) * dt, y + (a * np.sin(yaw) + b * np.cos(yaw)) * dt
+        yaw += v[2] * dt
         out.append((x, y, yaw))
     return np.array(out)
 
 
 def test_follows_corners_and_faces_the_target():
     way = np.array([[0, 0], [2, 0], [2, 2], [0.5, 2.5]])
-    f = Follower(way, yaw=-1.0)
-    tr = _simulate(f, yaw=3.0)
-    assert f.state == DONE
-    assert np.hypot(*(tr[-1, :2] - way[-1])) < 0.2 and abs(tr[-1, 2] % (2 * np.pi) - (-1.0) % (2 * np.pi)) < 0.2
     seg = np.vstack([a + (b - a) * np.linspace(0, 1, 100)[:, None] for a, b in zip(way[:-1], way[1:])])
-    assert np.linalg.norm(tr[:, None, :2] - seg[None], axis=-1).min(1).max() < 0.2
+    for drift, most in (((0, 0), 0.15), ((0.25, 0), 0.2), ((-0.25, 0), 0.2), ((0, 0.25), 0.2), ((0, -0.25), 0.2)):
+        f = Follower(way, yaw=-1.0)
+        tr = _simulate(f, yaw=3.0, drift=drift)
+        off = np.linalg.norm(tr[:, None, :2] - seg[None], axis=-1).min(1).max()
+        assert f.state == DONE and off < most, (drift, f.state, off)
+        assert np.hypot(*(tr[-1, :2] - way[-1])) < 0.25 and abs(tr[-1, 2] % (2 * np.pi) - (-1.0) % (2 * np.pi)) < 0.2
+
+
+def test_path_that_comes_back_past_itself():
+    way = np.array([[0, 0], [3, 0], [3, 0.4], [0, 0.4]])
+    f = Follower(way)
+    tr = _simulate(f)
+    assert f.state == DONE and tr[:, 0].max() > 2.8 and np.hypot(*(tr[-1, :2] - way[-1])) < 0.2
 
 
 def test_blocked_robot_gives_up():
     f = Follower([[0, 0], [2, 0]])
     _simulate(f, gain=0.0)
-    assert f.state == STUCK and f.step(0, 0, 0, 1e4) == (0.0, 0.0)
+    assert f.state == STUCK and f.step(0, 0, 0, 1e4) == (0.0, 0.0, 0.0)
 
 
 def test_only_a_turn_when_already_there():

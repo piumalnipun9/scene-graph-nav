@@ -4,6 +4,8 @@ robot_radius_m: 0.30        # obstacles are grown by this much
 margin_m: 0.30              # within this distance beyond the radius, cells cost more ...
 margin_weight: 3.0          # ... up to this many times extra, so paths keep to the middle of free space
 goal_slack_m: 0.15          # stop anywhere at most this much further from the object than the closest possible spot
+turn_radius_m: 0.40         # room the robot needs to turn on the spot; the place to stop has it ...
+turn_extra_m: 0.25          # ... if there is one at most this much further from the object
 max_goal_m: 1.5             # no spot this close to the object: report failure
 max_snap_m: 1.0             # the robot's own cell is often unseen: how far the nearest free cell may be
 through_unknown: false      # plan through cells the camera never saw

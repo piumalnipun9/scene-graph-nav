@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.ndimage import label
 
 from .grid2d import Grid2D
 
@@ -22,8 +23,12 @@ class RoomMap:
         return cls(g.flatten(), g.score.cpu().numpy(), g.owner.cpu().numpy(), g.lo.copy(), g.camera)
 
     def object_cells(self, tid: int) -> np.ndarray:
-        """[n, 3] occupied cells of a track above the floor (the floor cells it stands on can carry its id)."""
-        c = np.argwhere((self.owner == tid) & (self.score > 0))
+        """[n, 3] occupied cells of a track above the floor (the floor cells it stands on can carry its id), without the
+        specks its masks left on other things: connected pieces under a fifth of the largest one."""
+        piece, n = label((self.owner == tid) & (self.score > 0), np.ones((3, 3, 3)))
+        size = np.bincount(piece.ravel(), minlength=n + 1)
+        size[0] = 0
+        c = np.argwhere((size >= 0.2 * max(size.max(), 1))[piece])
         z = (c[:, 2] + self.lo[2] + 0.5) * self.grid.resolution - self.grid.floor_z
         return c[z > 1.5 * self.grid.resolution] if (z > 1.5 * self.grid.resolution).any() else c
 

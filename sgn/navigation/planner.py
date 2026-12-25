@@ -44,6 +44,7 @@ class Planner:
         if not (m.state == OCCUPIED).any():
             clear[:] = np.inf
         ok = m.state == FREE if not c.through_unknown else m.state != OCCUPIED
+        self.clear = clear
         self.free = ok & (clear > c.robot_radius_m)
         near = np.clip(1 - (clear - c.robot_radius_m) / max(c.margin_m, 1e-6), 0, 1)
         self.cost = 1 + c.margin_weight * near
@@ -87,6 +88,7 @@ class Planner:
 
     # ------------------------------------------------------------------------------------------------------ plans
     def to_object(self, start_world, tid: int) -> Path:
+        c = self.cfg
         obj = self.room.object_cells(tid)
         if not len(obj):
             raise NoPath(f"track {tid} has no cells in the map")
@@ -110,6 +112,13 @@ class Planner:
                 break
         if goals is None:
             goals = spots[d <= d[0] + self.cfg.goal_slack_m]
+        # rather a spot a little further away with room to turn
+        roomy = spots[(d <= dist[tuple(goals.T)].min() + c.turn_extra_m) & (self.clear[tuple(spots.T)] >= c.turn_radius_m)]
+        if visible and len(roomy):
+            roomy = roomy[self._sees(roomy, tid, obj)]
+        if len(roomy):
+            dr = dist[tuple(roomy.T)]
+            goals = roomy[dr <= dr.min() + c.goal_slack_m]
         end_at = lambda e: obj[((obj[:, :2] - e) ** 2).sum(1).argmin(), :2]
         return self._plan(start_world, start_cell, s, goals, end_at, visible)
 

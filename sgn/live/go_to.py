@@ -14,6 +14,7 @@ import time
 from pathlib import Path as File
 
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 
 from ..mapping.room_map import RoomMap
 from ..navigation.config import load_config
@@ -43,20 +44,21 @@ def apply(T: np.ndarray, p: np.ndarray) -> np.ndarray:
 
 
 def walk(robot: Robot, waypoints: np.ndarray, yaw: float, cfg: FollowConfig, limit_s: float, hz: float = 20.0):
-    """Drive along waypoints (robot frame). -> (outcome, track [n, 5]: t, x, y, yaw, base height)."""
+    """Drive along waypoints (robot frame). -> (outcome, track [n, 6]: t, x, y, yaw, base height, tilt in degrees)."""
     f, track, start, outcome = Follower(waypoints, yaw, cfg), [], time.monotonic(), "time limit"
     pose = robot.pose()
     try:
         while time.monotonic() - start < limit_s:
-            track.append((pose.t, *pose.p[:2], pose.yaw, pose.p[2]))
-            if pose.p[2] < FALLEN_M:
+            tilt = float(np.degrees(np.arccos(np.clip(pose.R[2, 2], -1, 1))))
+            track.append((pose.t, *pose.p[:2], pose.yaw, pose.p[2], tilt))
+            if pose.p[2] < FALLEN_M or tilt > 60:
                 outcome = "fell over"
                 break
-            v, w = f.step(*pose.p[:2], pose.yaw, pose.t)
+            v, side, w = f.step(*pose.p[:2], pose.yaw, pose.t)
             if f.finished:
                 outcome = {DONE: "arrived", STUCK: "stuck"}[f.state]
                 break
-            pose = robot.drive(v, w)
+            pose = robot.drive(v, w, side)
             time.sleep(1 / hz)
     finally:
         robot.stop()
@@ -106,11 +108,18 @@ def main():
         end = robot.pose()
     seg = np.vstack([p + (q - p) * np.linspace(0, 1, 200)[:, None] for p, q in zip(way[:-1, :2], way[1:, :2])])
     off = np.linalg.norm(track[:, None, 1:3] - seg[None], axis=-1).min(1)
+    # how close the robot's centre came to a mapped obstacle, and how close the planned path does
+    clear = distance_transform_edt(room.grid.state != 1) * room.grid.resolution
+    size = np.array(clear.shape) - 1
+    closest = [float(clear[tuple(np.clip(room.grid.to_cell(apply(back, np.c_[q, np.zeros(len(q))])), 0, size).T)].min())
+               for q in (track[:, 1:3], seg)]
     r = {"track": tid, "name": names.get(tid), "outcome": outcome, "planned_m": round(path.length_m, 2),
          "walked_m": round(float(np.linalg.norm(np.diff(track[:, 1:3], axis=0), axis=1).sum()), 2),
          "seconds": round(float(track[-1, 0] - track[0, 0]), 1), "off_path_m_max": round(float(off.max()), 3),
+         "closest_m": round(closest[0], 2), "planned_closest_m": round(closest[1], 2),
          "end_error_m": round(float(np.linalg.norm(end.p[:2] - way[-1, :2])), 3),
          "heading_error_rad": round(abs(wrap(end.yaw - yaw)), 3), "base_height_m_min": round(float(track[:, 4].min()), 3),
+         "tilt_deg_max": round(float(track[:, 5].max()), 1),
          "waypoints": np.round(way, 3).tolist(), "walked": np.round(track[::5], 3).tolist()}
     json.dump(r, open(out / "go_to.json", "w"))
     im = draw(room, path, tid)

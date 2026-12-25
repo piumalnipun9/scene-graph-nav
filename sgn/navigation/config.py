@@ -10,6 +10,8 @@ class NavigationConfig:
     margin_m: float = 0.30
     margin_weight: float = 3.0
     goal_slack_m: float = 0.15
+    turn_radius_m: float = 0.40
+    turn_extra_m: float = 0.25
     max_goal_m: float = 1.5
     max_snap_m: float = 1.0
     through_unknown: bool = False
