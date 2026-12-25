@@ -58,6 +58,6 @@ The fallback was written after looking at what was missing in these episodes, so
 Every object moved by a metre or more that kept its id is logged. Use a small `--stride`: with every 18th frame, hardly any
 object was seen missing often enough to be called gone.
 
-**With a detector's masks** (YOLOE instead of ground truth, ep005) the graph is much less clean: 66 nodes instead of about 30, with
-several tracks for one sofa or cushion and pieces of wall, floor and rug as objects. That is for perception and tracking to
-solve; it has not been scored yet.
+**With a detector's masks** (YOLOE instead of ground truth, ep005) the graph is much less clean: 58 objects, with parts of
+sofas, and pieces of wall, floor and rug among them. The masks and the tracker on them are scored in
+[results.md](results.md#with-a-detectors-masks); the graph itself is not.

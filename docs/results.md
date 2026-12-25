@@ -22,3 +22,22 @@ On only the detections the original pipeline's fusion keeps (6 sequences): sgn.t
 
 Reproduce: `python -m eval.benchmarks.tracking` (needs the caches; `SGN_CACHE`), and for the baseline
 `eval/baselines/original_pipeline.py` + `eval/baselines/compare.py`.
+
+## With a detector's masks
+
+The numbers above use ground-truth masks: they measure the tracker alone. With YOLOE's own masks, on the same frames
+(3 Infinigen living-room episodes of one room, 1 Infinigen house, 2 Replica rooms; every 6th / 9th / 20th frame), means and sums over the six:
+
+| masks | mean IDF1 | objects found | background nodes | extra nodes on an object |
+|---|---|---|---|---|
+| ground truth | 0.988 | – | – | – |
+| YOLOE | 0.899 | 196 / 226 | 209 | 69 |
+| **YOLOE, masks over 40 % of the image dropped** (`max_share: 0.4`) | 0.899 | 201 / 226 | 175 | 70 |
+| the same, room-type labels ("living space", "bathroom", ...) dropped too (not in the pipeline) | 0.900 | 204 / 226 | 139 | 80 |
+
+- IDF1 counts only masks that show an annotated object, so it cannot see background nodes; they are counted separately.
+  Background includes real things the ground truth calls structure or leaves undefined (sockets, mats, Replica's "undefined").
+- No mask of an annotated object was over 40 % of the image in these six. A camera very close to a large object was not covered.
+- Most extra nodes seen in ep005 and office_4 are parts (a cushion or seat of a sofa), not second copies of the whole.
+
+Reproduce: `python -m eval.benchmarks.detector cache <sequence> --stride 6 --out <dir>`, then `... detector run <dir>/*.npz --max_share 0.4`.
