@@ -22,7 +22,7 @@ import rclpy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image
 from tf2_msgs.msg import TFMessage
 
@@ -82,8 +82,10 @@ class Bridge(Node):
         self.last_cmd, self.moving = 0.0, False
         self.pub = self.create_publisher(Twist, a.cmd, 10)
         q = qos_profile_sensor_data
-        self.create_subscription(Image, a.rgb, lambda m: self.on_image(self.rgb, m), q)
-        self.create_subscription(Image, a.depth, lambda m: self.on_image(self.depth, m), q)
+        # an image is thousands of packets: with best effort, one lost packet loses it (4 of 5 depth images in Isaac Sim)
+        big = q if a.best_effort else QoSProfile(depth=5, reliability=ReliabilityPolicy.RELIABLE)
+        self.create_subscription(Image, a.rgb, lambda m: self.on_image(self.rgb, m), big)
+        self.create_subscription(Image, a.depth, lambda m: self.on_image(self.depth, m), big)
         self.create_subscription(CameraInfo, a.info, self.on_info, q)
         self.create_subscription(Odometry, a.odom, self.on_odom, q)
         self.create_subscription(TFMessage, "/tf_static", self.on_tf,
@@ -204,6 +206,7 @@ def main():
     ap.add_argument("--odom", default="/unitree_go2/odom")
     ap.add_argument("--cmd", default="/unitree_go2/cmd_vel")
     ap.add_argument("--camera_frame", default="zed2i_left_camera_optical_frame")
+    ap.add_argument("--best_effort", action="store_true", help="for a camera that does not publish images reliably")
     a = ap.parse_args()
     rclpy.init()
     node = Bridge(a)
