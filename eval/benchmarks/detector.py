@@ -37,6 +37,7 @@ def cache(name: str, stride: int, out: str, backend: str, device: str = "cuda") 
     cfg.segmentation.backend = backend
     cfg.segmentation.params = dict(yaml.safe_load(open("configs/perception.yaml"))["segmentation"][backend])
     cfg.segmentation.params["max_share"] = 1.0
+    cfg.features.boundary = ""
     seq = open_sequence(name)
     per, writer = Perception(cfg, seq, device), CacheWriter()
     first, sizes = yoloe.disjoint, {}

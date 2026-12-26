@@ -7,13 +7,11 @@ segmentation:
     conf_thresh: 0.30
     iou_thresh: 0.5
     img_size: 640
-    max_share: 0.4            # larger masks (share of the image) are dropped: walls, floors, whole-room views
   yoloe_sam2:
     weights: models/yoloe-26l-seg-pf.pt
     conf_thresh: 0.30
     iou_thresh: 0.5
     img_size: 640
-    max_share: 0.4            # larger masks (share of the image) are dropped: walls, floors, whole-room views
     sam2:
       config: sam2_hiera_l.yaml
       checkpoint: models/sam2_hiera_large.pt
@@ -30,4 +28,5 @@ features:
   quarter: 4
   dense_points: 256
   min_mask_px: 300
+  boundary: sgn/perception/boundary.npz   # drops detector masks of wall / floor / ceiling; "" = off
   fmap_grid: 21

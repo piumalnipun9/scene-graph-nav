@@ -15,7 +15,7 @@ to RelateAnything3D:
 | DINOv3 ViT-S+/16 map (672 px, 42 x 42 x 384) | perception's own backbone pass (`FrameRecord.fmap_full`), so there is no second backbone |
 | object masks, full resolution | perception (`FrameRecord.masks`), labelled with the tracker's ids after this frame's merges |
 | object 3D points | each track's voxel shape (`memory.Node.V`) |
-| depth, intrinsics, pose | for the floor / ceiling / wall regions (`structure.py`) |
+| depth, intrinsics, pose | for the floor / ceiling / wall regions ([structure stage](structure.md)) |
 
 The relation head scores the pairs its sampler keeps. Pairs get 18 metric 3D cues (vertical gap, footprint overlap,
 contact, containment, surface orientation, ...), which the head's 3D branch adds to its 2D geometry. At the end,

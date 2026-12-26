@@ -10,3 +10,4 @@ __pycache__/
 *.npz
 *.npy
 .env
+!sgn/perception/boundary.npz

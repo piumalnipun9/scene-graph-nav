@@ -18,7 +18,7 @@ import numpy as np
 from .config import SceneGraphConfig
 from .graph import GONE, PRESENT, SUPPORT, Edge, Node, SceneGraph
 
-FLOOR = 1_000_000                           # sgn.relations.structure
+FLOOR = 1_000_000                           # sgn.structure
 DORMANT = 2                                 # sgn.tracking.memory
 EVER = 1 << 60
 
@@ -125,7 +125,9 @@ class SceneGraphStage:
     @staticmethod
     def _structure(g, relations, i: int) -> None:
         if i not in g.nodes:
-            g.nodes[i] = Node(i, relations.structure_name(i), relations.structure_name(i), kind="structure")
+            place = getattr(relations, "place", lambda i: None)(i)
+            g.nodes[i] = Node(i, relations.structure_name(i), relations.structure_name(i), kind="structure",
+                              **({"center": place[0], "size": place[1]} if place else {}))
 
     @staticmethod
     def _edges(relations, resolve, span: dict[int, tuple[int, int]]) -> list[Edge]:

@@ -9,7 +9,7 @@
 
 The world frame must be gravity-aligned (z up), as a SLAM map after gravity alignment is. Object ids must be stable
 over frames (a tracker's); ids from 1_000_000 up are reserved for floor (1_000_000), ceiling (1_000_001) and wall
-planes (sgn.relations.structure).
+planes (sgn.structure).
 
 With a tracker that already runs DINOv3 and keeps a 3D map, pass fmap= (its [42, 42, 384] feature map) and
 points= ({id: [n, 3] world points}): relations then cost only the head and the cues.
@@ -26,7 +26,8 @@ from . import model as ra_model
 from .geometry3d import K as K18, K3, pair_features, summarize
 from .graph import edges, pooled
 from .regions import encode, select
-from .structure import DS, FLOOR, Structure, VoxelPoints, structure_name, world_grid
+from ..structure import DS, FLOOR, Structure, structure_name
+from ..structure.points import VoxelPoints, world_grid
 from .vocab import ORIGINAL_VOCAB, PHRASES
 
 # Edge thresholds chosen on the 3RScan validation scans (RelateAnything3D: ra3d.eval.thresholds) for the released heads.
@@ -85,9 +86,10 @@ class Cues:
 
 class RelateAnything3D:
     """head: a RelateAnything3D checkpoint (None: RelateAnything's released model, 2D only).
-    structure: add floor / ceiling / wall regions from depth. floor_z: floor height (estimated when None)."""
+    structure: add floor / ceiling / wall regions from depth (True, or a Structure that something else updates, then pass
+    its regions to frame()). floor_z: floor height (estimated when None)."""
 
-    def __init__(self, head: str | Path | None = None, vocab=None, device: str = "cuda", structure: bool = True,
+    def __init__(self, head: str | Path | None = None, vocab=None, device: str = "cuda", structure: bool | Structure = True,
                  floor_z: float | None = None, ceil_z: float | None = None, thresholds: dict | None = None,
                  backbone=None):
         self.device = device
@@ -98,7 +100,8 @@ class RelateAnything3D:
         self.dinov3 = hasattr(self.ra.model, "feat_adapter")      # trained on Meta's DINOv3 map
         self._backbone = backbone
         self.thresholds = thresholds or THRESHOLDS["stage2_3d" if self.use3d else "original"]
-        self.structure = Structure(floor_z, ceil_z) if structure else None
+        self.structure = structure if isinstance(structure, Structure) else \
+            Structure(floor_z=floor_z, ceil_z=ceil_z) if structure else None
         self._floor_z = floor_z
         self.points = VoxelPoints()
         self.cues = Cues()
@@ -127,11 +130,13 @@ class RelateAnything3D:
     # ---------------------------------------------------------------------------------------------------- frame
     @torch.no_grad()
     def frame(self, rgb: np.ndarray | None, masks, ids, depth: np.ndarray | None = None, K: np.ndarray | None = None,
-              c2w: np.ndarray | None = None, points: dict | None = None, fmap: torch.Tensor | None = None) -> dict:
+              c2w: np.ndarray | None = None, points: dict | None = None, fmap: torch.Tensor | None = None,
+              regions: dict | None = None) -> dict:
         """Score the object pairs of one frame. rgb: H x W x 3 uint8 RGB (may be None with fmap); masks: [N, H, W]
         bool; ids: [N] ints;
         depth (metres) + K + c2w: object points and structure regions; points: {id: world points} from your own
-        3D map instead; fmap: a precomputed DINOv3 map. Returns this frame's {"sub", "obj", "scores", "ids"}."""
+        3D map instead; fmap: a precomputed DINOv3 map; regions: this frame's structure masks, when the
+        Structure is updated elsewhere. Returns this frame's {"sub", "obj", "scores", "ids"}."""
         masks = [np.asarray(m, bool) for m in masks]
         H, W = rgb.shape[:2] if rgb is not None else masks[0].shape if masks else depth.shape
         ids = [int(i) for i in ids]
@@ -141,8 +146,9 @@ class RelateAnything3D:
             if points is None:
                 self._add_object_points(depth, K, c2w, masks, ids)
             if self.structure is not None:
-                covered = np.any(masks, 0) if masks else None
-                for sid, m in self.structure.frame(depth, K, c2w, covered).items():
+                if regions is None:
+                    regions = self.structure.frame(depth, K, c2w, np.any(masks, 0) if masks else None)
+                for sid, m in regions.items():
                     full = np.zeros((H, W), bool)
                     up = np.kron(m, np.ones((DS, DS), bool))[:H, :W]
                     full[:up.shape[0], :up.shape[1]] = up
@@ -158,7 +164,7 @@ class RelateAnything3D:
             if self.use3d:
                 pts = dict(self.points.pts if points is None else points)
                 if self.structure is not None:
-                    pts.update(self.structure.points.pts)
+                    pts.update({int(i): self.structure.points(int(i)) for i in kid if structure_name(int(i))})
                 self.cues.set_frame(self.fi, kid, pts, self.floor_z)
                 cues = self.cues
             res = ra_model.run(self.ra.model, batch, cues=cues)
@@ -199,9 +205,10 @@ class RelateAnything3D:
         if not r["sub"]:
             return {}
         sub, obj = np.concatenate(r["sub"]), np.concatenate(r["obj"])
-        if resolve is not None:
-            fix = np.vectorize(lambda i: i if structure_name(int(i)) else resolve(int(i)), otypes=[np.int64])
-            sub, obj = fix(sub), fix(obj)
+        wall = self.structure.resolve if self.structure is not None else int
+        fix = np.vectorize(lambda i: wall(int(i)) if structure_name(int(i)) else resolve(int(i)) if resolve else i,
+                           otypes=[np.int64])
+        sub, obj = fix(sub), fix(obj)
         sc = np.concatenate(r["scores"])
         if keep is not None:
             k = keep(np.concatenate(r["frame"]), sub, obj)

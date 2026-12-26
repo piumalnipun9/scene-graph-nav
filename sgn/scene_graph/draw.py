@@ -12,7 +12,7 @@ COLORS = {"on": (30, 110, 200), "in": (150, 80, 190), "mounted_on": (200, 110, 2
 
 def draw(g, room_file=None, width: int = 1100):
     from PIL import Image, ImageDraw
-    obj = [n for n in g.nodes.values() if n.center is not None]
+    obj = [n for n in g.nodes.values() if n.center is not None and n.label not in ("floor", "ceiling")]
     R, room = np.eye(3), None
     if room_file is not None and Path(room_file).exists():
         z = np.load(room_file)

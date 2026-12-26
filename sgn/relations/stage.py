@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from .infer import RelateAnything3D
-from .structure import structure_name
+from ..structure import structure_name
 
 
 @dataclass
@@ -46,12 +46,13 @@ def load_config(path: str | None = None, device: str | None = None) -> Relations
 
 
 class RelationStage:
-    def __init__(self, cfg: RelationsConfig):
-        self.cfg = cfg
+    def __init__(self, cfg: RelationsConfig, structure=None):
+        """structure: the pipeline's Structure (sgn.structure), updated before step(); None: one of its own."""
+        self.cfg, self.shared = cfg, structure is not None and cfg.structure
         head = Path(cfg.head).expanduser()
         if not head.exists():
             raise FileNotFoundError(f"relation head {head} not found (configs/relations.yaml: head)")
-        self.rel = RelateAnything3D(head=head, device=cfg.device, structure=cfg.structure,
+        self.rel = RelateAnything3D(head=head, device=cfg.device, structure=structure if self.shared else cfg.structure,
                                     thresholds=cfg.thresholds or None)
         if not (self.rel.use3d and self.rel.dinov3):
             raise ValueError(f"{head}: expected a RelateAnything3D head with the DINOv3 adapter and the 3D branch")
@@ -72,11 +73,17 @@ class RelationStage:
         keep = [k for k, i in enumerate(cur) if i in nodes]
         points = {i: nodes[i].V for i in set(cur) if i in nodes and len(nodes[i].V)}
         self.rel.frame(None, record.masks[keep], [cur[k] for k in keep], depth=depth, K=f.K, c2w=f.c2w,
-                       points=points, fmap=record.fmap_full)
+                       points=points, fmap=record.fmap_full,
+                       regions=self.rel.structure.regions if self.shared else None)
         self.frames.append(f.index)
         self.ms.append(1000 * (time.perf_counter() - t))
 
     structure_name = staticmethod(structure_name)
+
+    def place(self, i: int):
+        """World centre and size of a floor / ceiling / wall."""
+        s = getattr(self.rel, "structure", None)
+        return s.place(i) if s is not None else None
 
     @property
     def floor_z(self) -> float | None:

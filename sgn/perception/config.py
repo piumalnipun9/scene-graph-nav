@@ -14,6 +14,7 @@ class FeatureConfig:
     quarter: int = 4                # masks and depth kept at 1/quarter resolution for the 2D cues
     dense_points: int = 256         # points per detection (farthest-point sampled from the lifted mask)
     min_mask_px: int = 300          # smaller masks are not tracked
+    boundary: str = "sgn/perception/boundary.npz"   # check that drops detector masks of wall / floor / ceiling; "" = off
     fmap_grid: int = 21             # pooled feature map per frame (presence check)
 
 

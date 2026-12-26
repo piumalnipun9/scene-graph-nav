@@ -92,7 +92,8 @@ Outputs: `tracks.npz` (track id per detection), `memory_events.json` (confirmed 
 deleted), `summary.json` (counts, timing, identity metrics when there is ground truth), `relations.json` (on / in /
 near / mounted_on edges between tracks; relations stage, see `docs/relations.md`), `names.json` (a phrase per track, its
 confidence and the frame it was named from; naming stage), `room_grid.npz` and `room_map.png` (the room's voxel grid and 2D
-map; mapping stage, see `docs/mapping.md`), `scene_graph.json` / `.txt` / `.png` (the graph; `docs/scene_graph.md`).
+map; mapping stage, see `docs/mapping.md`), `structure.json` / `.ply` / `.png` (floor, ceiling and walls as flat surfaces with doors, mesh,
+floor plan; structure stage, see `docs/structure.md`), `scene_graph.json` / `.txt` / `.png` (the graph; `docs/scene_graph.md`).
 
 Speed: with all stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
 5-7 objects in view); `summary.json` has `fps` and the time per stage. Not real time yet.
@@ -119,7 +120,8 @@ sgn/
     features/               dino.py, siglip.py, tokens.py, lifting.py
     pipeline.py             Perception: masks -> Frame + Detections
   tracking/                 tracker.py, memory.py, merging.py, config.py, association/, geometry/
-  relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, structure.py, graph.py
+  structure/                structure.py, surface.py: floor, ceiling and walls as flat surfaces with openings; mesh export
+  relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, graph.py
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
   mapping/                  stage.py (pipeline stage), room_grid.py (3D), grid2d.py, room_map.py (for planners)
   navigation/               plan.py (command line), planner.py, astar.py, follow.py (walks a path)
@@ -133,7 +135,7 @@ eval/
 ros2/                       sgn_bridge.py (runs on the ROS side), fake_robot.py (for checks)
 scripts/                    build_cache.py, download_models.sh, sim.sh (Isaac Sim)
 tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction), ros2/ (bridge)
-docs/                       method.md, datasets.md, results.md, relations.md, mapping.md, scene_graph.md, navigation.md, live.md
+docs/                       method.md, datasets.md, results.md, relations.md, structure.md, mapping.md, scene_graph.md, navigation.md, live.md
 ```
 
 ## Licence

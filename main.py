@@ -8,7 +8,8 @@
 Outputs (--out): tracks.npz (id per detection), memory_events.json (confirmed / dormant / revived / merged /
 deleted), summary.json (counts, timing; identity metrics when the sequence has ground truth), relations.json
 (on / in / near / mounted_on edges between tracks, when the relations stage runs), names.json (a phrase per track, when
-the naming stage runs), scene_graph.json, .txt and .png (scene graph stage: objects, relations that hold at the end, log of changes), room_grid.npz and room_map.png (the room's voxel grid and 2D map, when the mapping stage runs).
+the naming stage runs), scene_graph.json, .txt and .png (scene graph stage: objects, relations that hold at the end, log of changes), structure.json,
+.npz, .ply and .png (structure stage: floor, ceiling and walls as flat surfaces with openings, and their mesh), room_grid.npz and room_map.png (the room's voxel grid and 2D map, when the mapping stage runs).
 Stages and settings: configs/pipeline.yaml, configs/perception.yaml, configs/tracking.yaml.
 """
 from __future__ import annotations
@@ -77,8 +78,7 @@ def main():
         if a.cache:
             print("relations stage skipped: a detection cache has no images / feature maps", flush=True)
         else:
-            from sgn.relations.stage import RelationStage, load_config as load_relations
-            relations = RelationStage(load_relations(cfg.get("relations_config"), device=device))
+            relations = True                # made below, once the sequence is open
     naming = None
     if "naming" in stages:
         if a.cache:
@@ -89,6 +89,7 @@ def main():
             naming = NamingStage(load_naming(cfg.get("naming_config"), device=device))
     mapping = None
     graph = None
+    structure = None
     if "scene_graph" in stages:
         from sgn.scene_graph import SceneGraphStage, load_config as load_graph
         graph = SceneGraphStage(load_graph(cfg.get("scene_graph_config")))
@@ -118,10 +119,18 @@ def main():
         if "mapping" in stages:
             from sgn.mapping import MappingStage, load_config as load_mapping
             mapping = MappingStage(load_mapping(cfg.get("mapping_config"), device=device), getattr(seq, "up", (0, 0, 1)))
+        if "structure" in stages:
+            from sgn.structure import Structure, load_config as load_structure
+            structure = Structure(load_structure(cfg.get("structure_config")), getattr(seq, "up", (0, 0, 1)))
+        if relations is not None:
+            from sgn.relations.stage import RelationStage, load_config as load_relations
+            relations = RelationStage(load_relations(cfg.get("relations_config"), device=device), structure)
         after = None
-        if relations is not None or naming is not None or mapping is not None or graph is not None:
+        if structure is not None or relations is not None or naming is not None or mapping is not None or graph is not None:
             def after(ids, trk):
                 rec = info["record"]
+                if structure is not None:
+                    structure.step(rec)
                 if mapping is not None:
                     mapping.step(rec.depth, rec.frame.K, rec.frame.c2w, rec.masks, ids, trk.mem)
                 if relations is not None:
@@ -166,6 +175,8 @@ def main():
         summary.update(naming.timing())
     if mapping is not None:
         summary.update(mapping.save(out))
+    if structure is not None:
+        summary.update(structure.save(out))
     if relations is not None:
         edges = relations.edges(mem.resolve, names, hits)
         save_json(out / "relations.json", {"edges": edges, **relations.timing()})

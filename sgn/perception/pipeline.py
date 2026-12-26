@@ -3,7 +3,7 @@
 Perception(cfg, sequence) runs the configured segmenter, then FeatureExtractor.
 
 Steps per frame: DINOv3 feature map (and its pooled copy), 3D lifting of every mask (masks with fewer than 10 valid
-depth points are dropped), DINOv3 tokens and SigLIP embeddings of the kept masks, masks / depth at 1/q resolution.
+depth points are dropped), detector masks that look like wall / floor / ceiling dropped (boundary.py), DINOv3 tokens and SigLIP embeddings of the kept masks, masks / depth at 1/q resolution.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..core.structures import Detection, Frame
+from .boundary import BoundaryCheck
 from .config import FeatureConfig, PerceptionConfig
 from .features.dino import DinoTokens
 from .features.lifting import lift_objects_gpu, object_geometry, quarter_depth, quarter_masks
@@ -38,6 +39,7 @@ class FeatureExtractor:
         self.dino = DinoTokens(cfg.dino, cfg.dino_size, device)
         self.siglip = SigLIP(cfg.siglip, device, cfg.crop_context)
         self.rng = np.random.default_rng(seed)
+        self.boundary = None                    # BoundaryCheck, for a detector's masks
 
     def __call__(self, index: int, rgb: np.ndarray, depth: np.ndarray, c2w: np.ndarray, K: np.ndarray,
                  masks: np.ndarray, gt_ids: np.ndarray | None = None) -> FrameRecord:
@@ -56,6 +58,11 @@ class FeatureExtractor:
             return FrameRecord(frame, [], keep, {}, depth=depth, rgb=rgb)
         masks = masks[keep]
         parts = self.dino.object_tokens(fmap, masks)
+        if self.boundary is not None:
+            ok = ~self.boundary(parts["mask_mean"])
+            if not ok.any():
+                return FrameRecord(frame, [], np.zeros(0, int), {}, depth=depth, rgb=rgb)
+            keep, masks, parts = keep[ok], masks[ok], {k: v[ok] for k, v in parts.items()}
         tokens = object_token({"grid": parts["grid"], "mask_mean": parts["mask_mean"]})
         sig = self.siglip.embed(rgb, parts["boxes"])
         mq = quarter_masks(masks, q)
@@ -74,6 +81,8 @@ class Perception:
         self.seq = sequence
         self.seg = make_segmenter(cfg.segmentation, sequence, cfg.features.min_mask_px, device)
         self.fx = FeatureExtractor(cfg.features, device)
+        if cfg.features.boundary and cfg.segmentation.backend != "gt":
+            self.fx.boundary = BoundaryCheck(cfg.features.boundary)
 
     def __call__(self, fi: int, i: int):
         rgb = self.seq.rgb(i)

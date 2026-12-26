@@ -1,0 +1,8 @@
+# Structure stage (sgn/structure): floor, ceiling and walls as flat surfaces, for the relations and the map.
+
+cell_m: 0.05                # cell of the wall / opening / not seen image on each surface
+max_range_m: 8.0
+gap_m: 1.5                  # pieces on one plane further apart than this are different walls
+min_area_m2: 0.5            # a wall counts once it covers this much ...
+min_top_m: 1.8              # ... and reaches this high above the floor, or the ceiling
+through_m: 0.15             # an opening: the camera sees this far behind the wall

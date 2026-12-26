@@ -4,7 +4,8 @@ import numpy as np
 from sgn.relations.geometry3d import K, all_pairs
 from sgn.relations.graph import edges, pooled, ranked
 from sgn.relations.regions import MAX_BOXES, from_id_image, select
-from sgn.relations.structure import CEILING, FLOOR, WALL0, Structure, VoxelPoints
+from sgn.structure import CEILING, FLOOR, WALL0, Structure
+from sgn.structure.points import VoxelPoints
 from sgn.relations.vocab import PHRASES
 
 def box(lo, hi, n=2000, seed=0):
@@ -77,8 +78,8 @@ def test_floor_ceiling_wall():
     regions = st.frame(depth, K, c2w)
     assert abs(st.floor_z - 0.0) < 0.02 and abs(st.ceil_z - 2.5) < 0.02
     assert FLOOR in regions and CEILING in regions and WALL0 in regions
-    assert abs(np.median(st.points[WALL0][:, 0]) - 3.0) < 0.02
-    assert [a for a, _ in st.planes] == [2]                       # one plane, normal -x (facing the camera)
+    assert abs(np.median(st.points(WALL0)[:, 0]) - 3.0) < 0.02
+    assert len(st.walls) == 1 and np.allclose(st.walls[WALL0].n, [-1, 0, 0], atol=1e-3)     # facing the camera
 
 
 def test_voxel_points_dedupe():

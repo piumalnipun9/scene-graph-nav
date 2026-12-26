@@ -32,11 +32,15 @@ The numbers above use ground-truth masks: they measure the tracker alone. With Y
 |---|---|---|---|---|
 | ground truth | 0.988 | – | – | – |
 | YOLOE | 0.899 | 196 / 226 | 209 | 69 |
-| **YOLOE, masks over 40 % of the image dropped** (`max_share: 0.4`) | 0.899 | 201 / 226 | 175 | 70 |
-| the same, room-type labels ("living space", "bathroom", ...) dropped too (not in the pipeline) | 0.900 | 204 / 226 | 139 | 80 |
+| YOLOE, masks over 40 % of the image dropped (`max_share: 0.4`) | 0.899 | 201 / 226 | 175 | 70 |
+| the same, room-type labels ("living space", "bathroom", ...) dropped too | 0.900 | 204 / 226 | 139 | 80 |
+| **YOLOE, wall / floor / ceiling check on DINOv3 features** (in the pipeline, [structure.md](structure.md)) | 0.904 | 203 / 226 | see below | 81 |
 
 - IDF1 counts only masks that show an annotated object, so it cannot see background nodes; they are counted separately.
   Background includes real things the ground truth calls structure or leaves undefined (sockets, mats, Replica's "undefined").
+- Nodes that are wall, floor or ceiling: 129 with all YOLOE masks, 95 with the size limit, 20 with the DINOv3 check (each room
+  scored by a classifier trained on the others). It rejects 1.7 % of the object masks: flat things such as ceiling lights,
+  mirrors and pictures.
 - No mask of an annotated object was over 40 % of the image in these six. A camera very close to a large object was not covered.
 - Most extra nodes seen in ep005 and office_4 are parts (a cushion or seat of a sofa), not second copies of the whole.
 
