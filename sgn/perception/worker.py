@@ -41,7 +41,12 @@ def _run(seq, stride, cfg, device, overlap, rate):
     from .pipeline import Perception
     per = Perception(cfg, seq, device)
     per.warm_up()
-    todo = ((i, t, per.read(i)) for i, t in _paced(range(0, seq.n_frames, stride), rate))
+
+    def reading():
+        for i, t in _paced(range(0, seq.n_frames, stride), rate):
+            images = per.read(i)
+            yield i, getattr(seq, "arrived", t), images         # a live camera: when the image came
+    todo = reading()
     for fi, (i, start, images) in enumerate(ahead(todo) if overlap else todo):
         t = time.perf_counter()
         rec, labels = per(fi, i, images)

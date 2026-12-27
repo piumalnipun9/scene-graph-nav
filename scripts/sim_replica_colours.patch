@@ -1,0 +1,35 @@
+--- a/env/sim_env.py
++++ b/env/sim_env.py
+@@ -395,6 +395,24 @@
+     return r
+ 
+ 
++def replica_colours_for_fabric(root, name="scanColor"):
++    """The scans keep their colours in displayColor, which a material cannot read when geometry goes through Fabric (Isaac Lab):
++    everything is then the reader fallback, one grey. The same values under another name are read."""
++    from pxr import Sdf, Usd, UsdGeom, UsdShade
++    n = 0
++    for p in Usd.PrimRange(root):
++        if p.IsA(UsdGeom.Mesh):
++            pv = UsdGeom.PrimvarsAPI(p).GetPrimvar("displayColor")
++            if pv and pv.HasValue():
++                UsdGeom.PrimvarsAPI(p).CreatePrimvar(name, Sdf.ValueTypeNames.Float3Array, pv.GetInterpolation()).Set(pv.Get())
++                n += 1
++        elif p.IsA(UsdShade.Shader):
++            s = UsdShade.Shader(p)
++            if s.GetIdAttr().Get() == "UsdPrimvarReader_float3" and s.GetInput("varname").Get() == "displayColor":
++                s.GetInput("varname").Set(name)
++    print(f"[Replica] colours of {n} meshes copied to {name}")
++
++
+ def create_replica_env(usd_path, floor_z, floor_clearance=0.002, render=None, orient=None):
+     """orient [w, x, y, z]: levels the scan (Replica's gravity_dir -> -z); floor_z is in that levelled frame.
+     Scene point in the sim = R(orient) * (point in the Replica mesh frame / NICE-SLAM poses) + (0, 0, floor_clearance - floor_z)."""
+@@ -414,6 +432,7 @@
+     if ground.IsValid():
+         UsdGeom.Imageable(ground).MakeInvisible()
+     n_col = n_lab = 0
++    replica_colours_for_fabric(prim)
+     for top in prim.GetChildren():
+         if not top.IsA(UsdGeom.Mesh):
+             continue

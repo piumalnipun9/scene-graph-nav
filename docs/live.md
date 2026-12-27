@@ -52,9 +52,50 @@ A tilt of 31 degrees is a stumble: ten walks do not show that the robot never fa
 These ten walks used the voxel grid sgn had before. On the present map (`docs/mapping.md`, YOLOE masks, before its last two small
 changes) six more walks, 15 m in all, arrived without a fall: at most 0.29 m off the path, 0.35 m from a mapped obstacle, tilt 27 degrees.
 
-Not there yet: mapping from the live camera, replanning on the way (a thing put in the path is not noticed), odometry that drifts.
+**Colours.** `scripts/sim_replica_colours.patch` has to be applied to the simulator's code once (`patch -p1` in `data/sim/code`).
+Without it a Replica room is one flat grey in the camera image: depth, walls and paths are right, but no object is recognised.
+
+## Without a map: commands while the graph is built
+
+```bash
+CUDA_VISIBLE_DEVICES=2,0 python -m sgn.live.run --background_device cuda:1 --out outputs/live       # type commands
+python -m sgn.live.run --out outputs/live --do "find the vase" --do "what is on the table"           # or give them here
+```
+
+The robot starts knowing nothing. `find ...` / `go to ...` sends it to the object if it has been seen, else it explores until it
+has; a new command replaces the old one at any time. Questions (`where is ...`, `what is on ...`, `what do you see`) are answered from
+the graph as it is. In Python: `sgn.live.session.Session` (`do(text)`, `status`, `graph()`).
+
+- **Processes:** perception, walls + map, names + relations, and the pilot; tracking is a thread of the main one. Maps go straight to
+  the pilot twice a second, so driving never waits for tracking.
+- **Pilot** (`sgn/live/pilot.py`): one thread sends speeds 20 times a second, one plans. Every new map is checked: something new on the
+  path, a goal that moved, or an edge that has been seen meanwhile give a new plan. Without a new map for 3 s the robot stands still.
+- **Exploring** (`sgn/navigation/explore.py`): to the edges of the known floor that can be reached, long and near ones first.
+- **The floor at its feet** is not visible to the camera. Within 1.2 m of the first place it counts as free on the sides the robot has
+  looked to, unless something was seen there. A low thing right beside the robot at the start would be missed.
+- **Matching** is by words, in an object's name, the detector's class, or a name it had before. "sofa" does not find a "couch".
+  `sgn/live/commands.py` knows fixed sentences only; a language model can take its place.
+
+Tried in `room_2` in Isaac Sim, tracking on one GPU, the simulator and names + relations on another one that also ran a second
+simulator. Three runs, each starting without a map; exact depth and poses:
+
+| run | camera frames per s | delay, median (ms) | floor known | free cells with an unmapped obstacle | real objects found | objects in the graph | walked (m) | largest tilt |
+|---|---|---|---|---|---|---|---|---|
+| explore (grey images, before the colour patch) | 6.3 | 166 | 97 % | 0.3 % | - | - | 6.5 | 19 |
+| commands, first try | 5.9 | 252 | 100 % | 0.4 % | 16 of 30 | 68 | 5.3 | 46 |
+| commands, after fixes | 5.9 | 237 | 88 % | 0.2 % | 11 of 30 | 58 | 5.2 | 26 |
+| for comparison: the dataset's recording | | | 90 % | 0.2 % | 22 of 30 | 36 | | |
+
+- `find the vase`: on its way 0.5 s after the command, there after 38 s (the simulator ran at about 1/6 of real time).
+- The bicycle that is not there: explored, then "not found". `go to the lamp` failed: the lamps are called "ceiling light".
+- The graph from the robot's camera is worse than from the recording: fewer real objects, more doubles and pieces of wall.
+- No fall. The tilt of 46 degrees was a stumble at the edge of the rug, 0.5 m from anything else.
+- `python -m eval.benchmarks.live room_2 <run>` makes these numbers.
+
+Not there yet: free language, searching at height (it stops when all the floor is known, not when every shelf was looked at),
+odometry that drifts, depth noise, a simulator or robot in real time.
 
 ## Checks
 
-`python -m tests.unit.test_live` needs no ROS. With ROS 2 but no simulator: `python3 ros2/fake_robot.py` and the bridge, then
+`python -m tests.unit.test_live` and `test_pilot` (exploring, planning again, stopping, in a made-up flat) need no ROS. With ROS 2 but no simulator: `python3 ros2/fake_robot.py` and the bridge, then
 `python -m tests.ros2.check_bridge`.

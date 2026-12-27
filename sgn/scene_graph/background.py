@@ -108,6 +108,7 @@ class Background:
         relations wait that long. dino: the DINOv3 model perception uses (relations need the map of their frame)."""
         self.ncfg, self.refresh_s, self.at_once = naming, refresh_s, names_at_once
         self.names: dict[int, dict] = {}            # track -> {name, caption, conf, frame, hint, view_score}
+        self.heard: dict[int, list] = {}            # track -> all the names it was given, in order
         self.best: dict[int, dict] = {}             # track -> its best view since it was named
         self.asked: dict[int, dict] = {}            # being named
         self.votes: dict[int, Counter] = {}
@@ -177,6 +178,8 @@ class Background:
                 self.waits["relations"].setdefault(t, now - self.confirmed.get(t, now))
 
     def _give(self, t: int, name: dict) -> None:
+        if name["name"] and name["name"] not in self.heard.setdefault(t, []):
+            self.heard[t].append(name["name"])
         old = self.names.get(t)
         if old is None or name["view_score"] >= old["view_score"]:
             self.names[t] = name
@@ -216,6 +219,9 @@ class Background:
                 v, r = d.pop(t), int(mem.resolve(t))
                 if r not in d or v[better] > d[r][better]:
                     d[r] = v
+        for t in [t for t in self.heard if int(mem.resolve(t)) != t]:
+            more, mine = self.heard.pop(t), self.heard.setdefault(int(mem.resolve(t)), [])
+            mine += [x for x in more if x not in mine]
         for t in [t for t in self.votes if int(mem.resolve(t)) != t]:
             self.votes.setdefault(int(mem.resolve(t)), Counter()).update(self.votes.pop(t))
 

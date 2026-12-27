@@ -4,6 +4,7 @@
     per frame:  room.frame(record)                   # before tracking: walls and floor are worked on while it tracks
                 room.tracks(ids, memory)             # after tracking: the objects as they are now
     any time:   room.map()                           # the map after the last frame handed over (SceneMap)
+                a map every map_s seconds through the pipe `maps`, for a reader that must not wait for tracking
     at the end: structure, mapper = room.finish()
 
 The results are those of structure.step() and mapper.step() called after each frame. The queue is short: a room process
@@ -15,6 +16,7 @@ import multiprocessing as mp
 import pickle
 import queue
 import threading
+import time
 from types import SimpleNamespace
 
 from ..structure.snapshot import Surfaces
@@ -23,8 +25,8 @@ from ..structure.structure import DS
 WAITING = 2                         # frames handed over and not finished
 
 
-def _child(conn, structure, mapper, share) -> None:
-    last, failed = None, None
+def _child(conn, structure, mapper, share, maps, map_s) -> None:
+    last, failed, sent = None, None, 0.0
     conn.send(None)                                     # up and running
     while True:
         try:
@@ -44,6 +46,12 @@ def _child(conn, structure, mapper, share) -> None:
                     share.send(Surfaces.of(structure, shared))
                 if mapper is not None:
                     mapper.step(K, c2w, last, ids, SimpleNamespace(nodes=nodes, resolve=lambda i: i))
+                    if maps is not None and time.monotonic() - sent >= map_s:
+                        sent = time.monotonic()
+                        try:
+                            maps.send(mapper.map())
+                        except ValueError:              # no floor seen yet
+                            pass
         except Exception as e:
             import traceback
             failed = f"room process: {e!r}\n{traceback.format_exc()}"
@@ -60,11 +68,12 @@ def _child(conn, structure, mapper, share) -> None:
 
 
 class RoomProcess:
-    def __init__(self, structure, mapper=None, share=None):
-        """share: a pipe's end where the walls of some frames go (scene_graph/background.py)."""
+    def __init__(self, structure, mapper=None, share=None, maps=None, map_s: float = 0.5):
+        """share: a pipe's end where the walls of some frames go (scene_graph/background.py). maps: one where a SceneMap
+        goes every map_s seconds; its reader has to take them at once."""
         ctx = mp.get_context("spawn")
         self.conn, there = ctx.Pipe()
-        self.p = ctx.Process(target=_child, args=(there, structure, mapper, share), daemon=True)
+        self.p = ctx.Process(target=_child, args=(there, structure, mapper, share, maps, map_s), daemon=True)
         self.p.start()
         there.close()
         self._answer()                                  # it takes seconds to start: not while frames come in
