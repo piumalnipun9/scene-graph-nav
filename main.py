@@ -11,37 +11,42 @@ deleted), summary.json (counts, timing; identity metrics when the sequence has g
 the naming stage runs), scene_graph.json, .txt and .png (scene graph stage: objects, relations that hold at the end, log of changes), structure.json,
 .npz, .ply and .png (structure stage: floor, ceiling and walls as flat surfaces with openings, and their mesh),
 room_map.npz and .png (mapping stage: the 2D floor map for planning, and what stands on it).
+Real time (tracking, walls, floor and map; names afterwards): --config configs/realtime.yaml
 Stages and settings: configs/pipeline.yaml, configs/perception.yaml, configs/tracking.yaml.
 """
 from __future__ import annotations
 
 import argparse
 import time
+from collections import deque
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import yaml
 
 
-def perceive(seq, stride: int, pcfg, device: str, writer=None, info: dict | None = None):
+def perceive(seq, stride: int, pcfg, device: str, writer=None, info: dict | None = None, mode: str = "threads",
+             rate: float | None = None, ready=None):
     """Frames through perception -> (Frame, [Detection], rows) for the tracker; fills info with per-detection data
-    (info["record"]: the current frame's perception record, for the stages after tracking)."""
-    from sgn.perception.pipeline import Perception
-    per = Perception(pcfg, seq, device)
+    (info["records"]: perception records not yet used by the stages after tracking, oldest first).
+    mode (sgn/perception/worker.py): one_by_one | threads | process. rate: frames arrive
+    at this many per second, as from a camera; None = as fast as they are used. ready(frame, detections): called where perception runs, ahead of tracking."""
+    from sgn.perception.worker import records
     gt, det_frame, frames, labels, starts, per_ms = [], [], [], [], [], []
-    for fi, i in enumerate(range(0, seq.n_frames, stride)):
-        starts.append(time.perf_counter())
-        rec, lab = per(fi, i)
-        per_ms.append(1000 * (time.perf_counter() - starts[-1]))
+    for r in records(seq, stride, pcfg, device, mode, rate, ready):
+        rec, fi = r.record, r.record.frame.index
+        per_ms.append(r.ms)
+        starts.append(r.start)
         if info is not None:
-            info["record"], info["frame_labels"] = rec, lab
+            info["records"].append((rec, r.labels))
         rows = list(range(len(gt), len(gt) + len(rec.detections)))
         gt += [d.gt_id for d in rec.detections]
         det_frame += [fi] * len(rec.detections)
-        labels += lab
-        frames.append(i)
+        labels += r.labels
+        frames.append(r.source_frame)
         if writer is not None:
-            writer.add(i, rec.frame, rec.detections, rec.parts, lab)
+            writer.add(r.source_frame, rec.frame, rec.detections, rec.parts, r.labels)
         yield rec.frame, rec.detections, rows
     if info is not None:
         info.update(gt=np.array(gt, np.int64), det_frame=np.array(det_frame, np.int64), frames=np.array(frames),
@@ -58,13 +63,15 @@ def main():
     ap.add_argument("--stride", type=int, default=1, help="use every stride-th frame")
     ap.add_argument("--segmentation", help="override perception.yaml segmentation.backend")
     ap.add_argument("--save_cache", help="also write the perception output as a detection cache")
+    ap.add_argument("--one_by_one", action="store_true", help="no overlap between frames (to time stages, or to debug)")
+    ap.add_argument("--rate", type=float, help="give out frames at this many per second, like a camera (default: as fast as possible)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
     from sgn.data.base import open_sequence, set_roots
     from sgn.data.cache import CachedSequence, CacheWriter
     from sgn.perception.config import load_config as load_perception
-    from sgn.tracking import load_config as load_tracking, track_sequence
+    from sgn.tracking import load_config as load_tracking, prepare, track_sequence
     from sgn.utils.io import save_json, save_tracks
 
     cfg = yaml.safe_load(open(a.config))
@@ -111,12 +118,15 @@ def main():
             events = open_sequence(stem).events
     else:
         pcfg = load_perception(cfg.get("perception_config"))
-        if a.segmentation:
-            pcfg.segmentation.backend = a.segmentation
+        segmentation = a.segmentation or cfg.get("segmentation")
+        if segmentation:
+            pcfg.segmentation.backend = segmentation
             pcfg.segmentation.params = dict((yaml.safe_load(open(cfg["perception_config"]))["segmentation"]
-                                             .get(a.segmentation)) or {})
+                                             .get(segmentation)) or {})
         seq = open_sequence(a.source)
-        info, writer = {}, CacheWriter() if a.save_cache else None
+        info, writer = {"records": deque(), "done": []}, CacheWriter() if a.save_cache else None
+        # perception in its own process, unless the relations stage needs the feature map that stays on the GPU
+        mode = "one_by_one" if a.one_by_one else "threads" if relations is not None else "process"
         if "structure" in stages or "mapping" in stages:        # the map is made of the structure stage's surfaces
             from sgn.structure import Structure, load_config as load_structure
             structure = Structure(load_structure(cfg.get("structure_config")), getattr(seq, "up", (0, 0, 1)))
@@ -126,21 +136,39 @@ def main():
         if relations is not None:
             from sgn.relations.stage import RelationStage, load_config as load_relations
             relations = RelationStage(load_relations(cfg.get("relations_config"), device=device), structure)
-        after = None
-        if structure is not None or relations is not None or naming is not None or mapping is not None or graph is not None:
-            def after(ids, trk):
-                rec = info["record"]
-                if structure is not None:
-                    structure.step(rec)
-                if mapping is not None:
-                    mapping.step(rec.frame.K, rec.frame.c2w, rec.masks, ids, trk.mem)
-                if relations is not None:
-                    relations.step(info["record"], ids, trk.mem, info["record"].depth)
-                if naming is not None:
-                    naming.step(info["record"], ids, trk.mem, info["frame_labels"])
-                if graph is not None:
-                    graph.step(rec.frame.index, trk.mem)
-        pred, trk = track_sequence(perceive(seq, a.stride, pcfg, device, writer, info), tcfg, after_step=after)
+        room = None
+        if structure is not None and mode == "process":
+            from sgn.mapping.room_process import RoomProcess
+            room = RoomProcess(structure, mapping)
+
+        ready = partial(prepare, cfg=tcfg)
+
+        def frames_in():
+            """Perception ahead of tracking; the walls of a frame are worked on while it is tracked."""
+            for item in perceive(seq, a.stride, pcfg, device, writer, info, mode, a.rate, ready):
+                if room is not None:
+                    room.frame(info["records"][0][0])
+                yield item
+
+        def after(ids, trk):
+            rec, lab = info["records"].popleft()
+            if room is not None:
+                room.tracks(ids, trk.mem)
+            elif structure is not None:
+                structure.step(rec)
+            if mapping is not None and room is None:
+                mapping.step(rec.frame.K, rec.frame.c2w, rec.masks, ids, trk.mem)
+            if relations is not None:
+                relations.step(rec, ids, trk.mem, rec.depth)
+            if naming is not None:
+                naming.step(rec, ids, trk.mem, lab)
+            if graph is not None:
+                graph.step(rec.frame.index, trk.mem)
+            info["done"].append(time.perf_counter())
+
+        pred, trk = track_sequence(frames_in(), tcfg, after_step=after)
+        if room is not None:
+            structure, mapping = room.finish()
         gt, det_frame, frames, labels, events = info["gt"], info["det_frame"], info["frames"], info["labels"], seq.events
         name = a.source
         if writer is not None:
@@ -153,10 +181,16 @@ def main():
     summary = {"sequence": name, "frames": int(len(frames)), "detections": int(len(pred)),
                "tracks": int(len(np.unique(pred))), "dormant_at_end": int(sum(n.state == 2 for n in mem.nodes)),
                "merges": int(sum(e == "merged" for _, _, e in mem.events)), "seconds": round(sec, 1)}
-    if not a.cache and len(info["starts"]) > 2:          # frame to frame, all stages and reading the images included
-        frame_ms = 1000 * float(np.median(np.diff(info["starts"])))
-        summary.update(fps=round(1000 / frame_ms, 2), frame_ms_median=round(frame_ms, 1),
+    if not a.cache and len(info["done"]) > 10:           # all stages and reading the images included, start-up left out
+        done, starts = np.array(info["done"][5:]), np.array(info["starts"][5:])
+        summary.update(fps=round(float(len(done) - 1) / float(done[-1] - done[0]), 2),
+                       frame_ms_median=round(1000 * float(np.median(np.diff(done))), 1),
+                       frame_ms_p90=round(1000 * float(np.percentile(np.diff(done), 90)), 1),
+                       delay_ms_median=round(1000 * float(np.median(done - starts)), 1),
+                       delay_ms_p90=round(1000 * float(np.percentile(done - starts, 90)), 1),
                        perception_ms_median=round(float(np.median(info["perception_ms"])), 1))
+        save_json(out / "frame_times.json", {"start": (np.array(info["starts"]) - info["starts"][0]).round(4).tolist(),
+                                             "done": (np.array(info["done"]) - info["starts"][0]).round(4).tolist()})
     has_gt = len(gt) and (np.asarray(gt) >= 0).all() and not name.startswith("video")   # videos: running indices
     if has_gt:
         from eval.metrics.tracking import decisions, evaluate

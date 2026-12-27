@@ -47,8 +47,11 @@ class AdaptiveVoxels:
 
     def _bin(self, P, w, S):
         k = np.floor(P / self.s).astype(np.int64)
-        u, inv = np.unique(k, axis=0, return_inverse=True)
-        inv = inv.ravel()
+        lo = k.min(0)
+        n = k.max(0) - lo + 1
+        q = k - lo                                      # one integer per cell: sorts as the rows would, and faster
+        code, inv = np.unique((q[:, 0] * n[1] + q[:, 1]) * n[2] + q[:, 2], return_inverse=True)
+        u = np.stack([code // (n[1] * n[2]), code // n[2] % n[1], code % n[2]], 1) + lo
         cnt = np.bincount(inv, weights=w)
         sm = np.stack([np.bincount(inv, weights=S[:, d]) for d in range(3)], 1)
         return u, cnt, sm

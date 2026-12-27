@@ -9,7 +9,7 @@ class FeatureConfig:
     """Per-detection features (perception/features/)."""
     dino: str = "models/dinov3-vits16plus-pretrain-lvd1689m"   # DINOv3 ViT-S+/16 (Hugging Face format)
     dino_size: int = 672            # input resolution (square)
-    siglip: str = "google/siglip-so400m-patch14-384"
+    siglip: str = ""                # a SigLIP model as a second appearance cue ("google/siglip-so400m-patch14-384"); "" = off
     crop_context: float = 0.15      # SigLIP crop = box + this share of its size on each side
     quarter: int = 4                # masks and depth kept at 1/quarter resolution for the 2D cues
     dense_points: int = 256         # points per detection (farthest-point sampled from the lifted mask)

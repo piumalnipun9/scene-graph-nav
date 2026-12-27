@@ -24,7 +24,7 @@ import numpy as np
 
 from .config import MergeConfig
 from .association.cues import unpack
-from .geometry import shape
+from .geometry import batched, shape
 from .memory import CONFIRMED, DORMANT, Memory, Node
 
 ALIGN_POINTS = 64                   # shape points of the newer track used for the alignment
@@ -36,25 +36,35 @@ def _log_size_diff(a: Node, b: Node) -> float:
 
 def node_appearance(a: Node, b: Node, sig_weight: float) -> float:
     """Best DINO pair and best SigLIP pair over the two nodes' banks, mixed as in the pair score."""
-    c = float((np.stack(a.bank) @ np.stack(b.bank).T).max())
+    c = float((a.looks() @ b.looks().T).max())
     if a.sbank and b.sbank:
         c = (1 - sig_weight) * c + sig_weight * float((np.stack(a.sbank) @ np.stack(b.sbank).T).max())
     return c
 
 
-def moved_score(a: Node, b: Node, cfg: MergeConfig, sig_weight: float) -> float:
-    """Could older track a and newer track b be one object that moved? 0 if any check fails."""
-    if set(a.seen) & set(b.seen):                   # matched in one frame: two objects
-        return 0.0
-    app = node_appearance(a, b, sig_weight)
-    if app < cfg.moved_app:
-        return 0.0
-    pts = b.V[np.linspace(0, len(b.V) - 1, min(len(b.V), ALIGN_POINTS)).astype(int)]
-    fal = shape.align(pts, a.V, a.sp)
-    size = _log_size_diff(a, b)
-    if fal > cfg.moved_fit or size > cfg.moved_size:
-        return 0.0
-    return 0.45 * app + 0.3 * np.exp(-fal) + 0.25 * np.exp(-size)
+def moved_scores(pairs: list[tuple[Node, Node]], cfg: MergeConfig, sig_weight: float) -> list[float]:
+    """Could older track a and newer track b be one object that moved? A score per pair, 0 if any check fails."""
+    out, left = [0.0] * len(pairs), []
+    for i, (a, b) in enumerate(pairs):
+        if set(a.seen) & set(b.seen):               # matched in one frame: two objects
+            continue
+        size = _log_size_diff(a, b)
+        if size > cfg.moved_size:
+            continue
+        app = node_appearance(a, b, sig_weight)
+        if app >= cfg.moved_app:
+            left.append((i, app, size))
+    # the slow test, for all that are left at once (views of fewer than ALIGN_POINTS points: by their number)
+    count = [min(len(pairs[i][1].V), ALIGN_POINTS) for i, _, _ in left]
+    for k in sorted(set(count)):
+        some = [x for x, c in zip(left, count) if c == k]
+        P = np.stack([pairs[i][1].V[np.linspace(0, len(pairs[i][1].V) - 1, k).astype(int)] for i, _, _ in some])
+        fal = batched.align_batch(P, shape.pad_stack([pairs[i][0].V for i, _, _ in some]),
+                                  np.array([pairs[i][0].sp for i, _, _ in some], np.float32))
+        for (i, app, size), f in zip(some, fal):
+            if f <= cfg.moved_fit:
+                out[i] = float(0.45 * app + 0.3 * np.exp(-f) + 0.25 * np.exp(-size))
+    return out
 
 
 def merge_moved(mem: Memory, fi: int, cfg: MergeConfig, sig_weight: float, confirm_hits: int) -> None:
@@ -67,7 +77,7 @@ def merge_moved(mem: Memory, fi: int, cfg: MergeConfig, sig_weight: float, confi
         pairs += [(a, b) for b in mem.nodes if b is not a and b.state != DORMANT and b.born > a.last_seen]
     for b in fresh:
         pairs += [(a, b) for a in mem.nodes if a.state == DORMANT and a.tid not in gone and a.last_seen < b.born]
-    scored = sorted(((moved_score(a, b, cfg, sig_weight), a, b) for a, b in pairs), key=lambda x: -x[0])
+    scored = sorted(((s, a, b) for s, (a, b) in zip(moved_scores(pairs, cfg, sig_weight), pairs)), key=lambda x: -x[0])
     ranked: dict[int, list[float]] = {}             # per track, its candidates' scores, best first
     for sc, a, b in scored:
         for t in (a.tid, b.tid):

@@ -29,19 +29,23 @@ class DinoTokens:
         self.device = torch.device(device)
         self.img_size = img_size
         self.dtype = torch.float16 if half else torch.float32
-        self.model = AutoModel.from_pretrained(os.path.expanduser(model)).to(self.device).eval()
+        self.model = AutoModel.from_pretrained(os.path.expanduser(model)).to(self.device, self.dtype).eval()
         self.n_prefix = 1 + int(getattr(self.model.config, "num_register_tokens", 0))   # CLS + register tokens
         for p in self.model.parameters():
             p.requires_grad_(False)
 
+    @staticmethod
+    def resized(rgb: np.ndarray, size: int) -> np.ndarray:
+        """The model's input size, as uint8 (on the CPU, so it can be done ahead)."""
+        return np.asarray(Image.fromarray(rgb).resize((size, size), Image.BILINEAR))
+
     @torch.no_grad()
-    def feature_map(self, rgb: np.ndarray) -> torch.Tensor:
-        """HxWx3 uint8 RGB -> [g, g, d] float patch features."""
-        pil = Image.fromarray(rgb).resize((self.img_size, self.img_size), Image.BILINEAR)
-        x = torch.from_numpy(np.asarray(pil, np.float32).transpose(2, 0, 1) / 255.0)[None].to(self.device)
+    def feature_map(self, rgb: np.ndarray, small: np.ndarray | None = None) -> torch.Tensor:
+        """HxWx3 uint8 RGB -> [g, g, d] float patch features. small: resized(rgb, img_size), if done before."""
+        x = torch.tensor(self.resized(rgb, self.img_size) if small is None else small, device=self.device)
+        x = x.permute(2, 0, 1)[None].float() / 255
         x = (x - IMNET_MEAN.to(x.device)) / IMNET_STD.to(x.device)
-        with torch.autocast("cuda", dtype=self.dtype, enabled=self.dtype == torch.float16):
-            hs = self.model(pixel_values=x).last_hidden_state[0, self.n_prefix:]
+        hs = self.model(pixel_values=x.to(self.dtype)).last_hidden_state[0, self.n_prefix:]
         g = self.img_size // 16
         return hs.reshape(g, g, -1).float()
 
@@ -52,9 +56,9 @@ class DinoTokens:
         return f.permute(1, 2, 0).half().cpu().numpy()
 
     @torch.no_grad()
-    def object_tokens(self, fmap: torch.Tensor, masks: np.ndarray) -> dict:
+    def object_tokens(self, fmap: torch.Tensor, masks) -> dict:
         """masks [N, H, W] bool at image resolution -> dict(grid [N, 16, d], mask_mean [N, d], boxes [N, 4]) numpy."""
-        m = torch.from_numpy(masks).to(self.device).float()
+        m = (masks if isinstance(masks, torch.Tensor) else torch.from_numpy(masks)).to(self.device).float()
         N, H, W = m.shape
         h, w, _ = fmap.shape
         boxes = _boxes(m)

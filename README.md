@@ -7,7 +7,7 @@ Stages (`configs/pipeline.yaml -> stages`):
 
 | stage | package | status |
 |---|---|---|
-| perception: object masks, DINOv3 / SigLIP embeddings, 3D lifting | `sgn/perception` | done |
+| perception: object masks, DINOv3 features, 3D lifting | `sgn/perception` | done |
 | 3D tracking: persistent identities, moved / removed objects | `sgn/tracking` | done |
 | room boundary: floor, ceiling and walls as flat surfaces with openings | `sgn/structure` | done |
 | room map: 2D floor map from those surfaces and the adaptive voxels | `sgn/mapping` | done |
@@ -26,7 +26,8 @@ stage's internals; navigation takes the finished map (`sgn.mapping.SceneMap`).
 
 | method | mean IDF1 | id switches | moved objects kept |
 |---|---|---|---|
-| **sgn.tracking** | **0.960** | **142** | **0.49** |
+| **sgn.tracking** (DINOv3) | **0.952** | **137** | **0.42** |
+| the same with SigLIP as half of the appearance, 120 to 250 ms a frame slower | 0.960 | 142 | 0.49 |
 | original pipeline: BoT-SORT -> instance fusion -> change monitor | 0.773 | 2270 | 0.27 |
 
 Details: `docs/results.md`. Method: `docs/method.md`. Datasets: `docs/datasets.md`.
@@ -96,8 +97,24 @@ confidence and the frame it was named from; naming stage), `room_map.npz` / `.pn
 it; mapping stage, see `docs/mapping.md`), `structure.json` / `.ply` / `.png` (floor, ceiling and walls as flat surfaces with doors, mesh,
 floor plan; structure stage, see `docs/structure.md`), `scene_graph.json` / `.txt` / `.png` (the graph; `docs/scene_graph.md`).
 
-Speed: with all stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
-5-7 objects in view); `summary.json` has `fps` and the time per stage. Not real time yet.
+## Real time
+
+```bash
+python main.py --config configs/realtime.yaml --source replica:room_2 --stride 20 --out outputs/live            # as fast as it goes
+python main.py --config configs/realtime.yaml --source replica:room_2 --stride 20 --rate 9 --out outputs/live   # frames arrive as from a 9 fps camera
+```
+Objects (found, fused, followed, taken out when gone), walls, floor and the 2D map, with YOLOE masks; names are made after
+the run or on request (`NamingStage.name(track)`), relations are left out. One Quadro RTX 5000 (16 GB), other jobs on the CPU:
+
+| | objects per frame | fps | delay at a 9 fps camera |
+|---|---|---|---|
+| Infinigen living room | 5 | 10.0 | 0.27 s |
+| Replica room_2 | 10 | 10.0 | 0.28 s |
+
+Delay: from the image to the tracked objects; the map takes up to about 0.1 s more (going by the stages' times). Perception, detection preparation, tracking and
+walls + map run in processes of their own (`sgn/perception/worker.py`, `sgn/mapping/room_process.py`); `--one_by_one` turns
+that off, with the same results. Poses and depth are the datasets' own: a live camera is not connected yet. With all
+stages of `configs/pipeline.yaml` the living room runs at 3.8 fps.
 
 As a library:
 
@@ -112,19 +129,20 @@ for frame, detections in stream:          # sgn.core.structures.Frame / Detectio
 
 ```
 main.py                     full pipeline (stages from configs/pipeline.yaml)
-configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, structure.yaml, mapping.yaml, scene_graph.yaml, navigation.yaml
+configs/                    pipeline.yaml, realtime.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, structure.yaml, mapping.yaml, scene_graph.yaml, navigation.yaml
 sgn/
   core/                     structures.py (Frame, Detection), camera.py, registry.py
   data/                     base.py (interface, open_sequence), infinigen.py, replica.py, rscan.py, video.py, cache.py
   perception/
     segmentation/           gt.py, yoloe.py (+ SAM2), panoptic.py (Mask2Former)
-    features/               dino.py, siglip.py, tokens.py, lifting.py
+    features/               dino.py, tokens.py, lifting.py; siglip.py (off by default)
     pipeline.py             Perception: masks -> Frame + Detections
+    worker.py               perception ahead of tracking, in a process of its own
   tracking/                 tracker.py, memory.py, merging.py, config.py, association/, geometry/
   structure/                structure.py, surface.py: floor, ceiling and walls as flat surfaces with openings; mesh export
   relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, graph.py
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
-  mapping/                  scene_map.py: SceneMapper (pipeline stage), SceneMap (for planners); grid2d.py
+  mapping/                  scene_map.py: SceneMapper (pipeline stage), SceneMap (for planners); grid2d.py; room_process.py (walls + map beside tracking)
   navigation/               plan.py (command line), planner.py, astar.py, follow.py (walks a path)
   live/                     client.py (Robot), go_to.py (command line), protocol.py
   scene_graph/              stage.py (pipeline stage), graph.py (the graph and its questions), show.py (command line), draw.py

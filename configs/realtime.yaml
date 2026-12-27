@@ -1,0 +1,29 @@
+# Real-time loop: objects (fused, followed, taken out when they are gone), walls and floor, the 2D map. No relations;
+# names are made after the run, or when asked for (configs/naming.yaml -> when: end).
+#   python main.py --config configs/realtime.yaml --source replica:room_2 --stride 20 --out outputs/live
+
+device: cuda
+segmentation: yoloe           # overrides perception.yaml -> segmentation.backend
+
+stages:
+  - perception
+  - tracking
+  - structure
+  - mapping
+  - naming
+  - scene_graph               # objects and log of changes; no relations without that stage
+
+perception_config: configs/perception.yaml
+tracking_config: configs/tracking.yaml
+mapping_config: configs/mapping.yaml
+structure_config: configs/structure.yaml
+relations_config: configs/relations.yaml
+naming_config: configs/naming.yaml
+scene_graph_config: configs/scene_graph.yaml
+
+paths:                        # dataset roots (sgn/data/base.py); empty = SGN_<NAME>_ROOT env variable or built-in default
+  dynamic: data/dynamic
+  replica: data/replica
+  rscan: data/3rscan
+  det: data/det
+  video: data/video

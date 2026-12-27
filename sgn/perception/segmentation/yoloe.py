@@ -11,20 +11,25 @@ from __future__ import annotations
 import sys
 
 import numpy as np
+import torch
 
 from ...core.registry import SEGMENTERS
 
 DROP_WORDS = ("wall", "floor", "ceiling")
 
 
-def disjoint(masks: list[np.ndarray], keep_share: float = 0.3) -> list[np.ndarray]:
+def disjoint(masks: torch.Tensor, keep_share: float = 0.3) -> torch.Tensor:
+    """masks [n, H, W] bool -> the same with every pixel in the smallest mask covering it only."""
     if len(masks) < 2:
         return masks
-    H, W = masks[0].shape
-    lab = np.full((H, W), -1, np.int32)
-    for k in np.argsort([-m.sum() for m in masks]):       # largest first, smaller ones paint over
-        lab[masks[k]] = k
-    return [(lab == k) if (lab == k).sum() >= keep_share * m.sum() else np.zeros_like(m) for k, m in enumerate(masks)]
+    area = masks.sum((1, 2))
+    rank = torch.empty_like(area)
+    rank[torch.argsort(-area, stable=True)] = torch.arange(1, len(masks) + 1, device=area.device)   # 1 = largest
+    top = torch.zeros(masks.shape[1:], dtype=rank.dtype, device=masks.device)
+    for m, r in zip(masks, rank):
+        top = torch.maximum(top, m * r)
+    out = masks & (top[None] == rank[:, None, None])
+    return out & (out.sum((1, 2)) >= keep_share * area)[:, None, None]
 
 
 @SEGMENTERS.register("yoloe")
@@ -44,34 +49,35 @@ class YOLOESegmenter:
             self.sam = SAM2ImagePredictor(build_sam2(sam2.get("config", "sam2_hiera_l.yaml"), sam2["checkpoint"],
                                                      device=device))
 
+    @torch.no_grad()
     def masks(self, i, rgb):
-        import cv2
-        import torch
+        """-> (masks [n, H, W] bool, on the GPU if the model is, None, labels)."""
         H, W = rgb.shape[:2]
         r = self.model.predict(source=np.ascontiguousarray(rgb[..., ::-1]), conf=self.conf, iou=self.iou,
                                imgsz=self.imgsz, device=self.device, verbose=False, retina_masks=True)[0]
         if r.masks is None or r.boxes is None or not len(r.boxes):
             return np.zeros((0, H, W), bool), None, []
-        ms = r.masks.data.cpu().numpy() > 0.5
+        ms = r.masks.data > 0.5
         if ms.shape[1:] != (H, W):
-            ms = np.stack([cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0 for m in ms])
+            ms = torch.nn.functional.interpolate(ms[None].float(), (H, W), mode="nearest")[0] > 0
         boxes = r.boxes.xyxy.cpu().numpy()
         labels = [str(r.names[int(c)]) for c in r.boxes.cls.cpu().numpy()]
         if self.sam is not None:
             with torch.inference_mode():
                 self.sam.set_image(rgb)
                 ref, _, _ = self.sam.predict(box=boxes.astype(np.float32), multimask_output=False)
-            ref = np.asarray(ref).reshape(len(boxes), H, W) > 0
-            empty = ref.reshape(len(boxes), -1).sum(1) < 20
-            ref[empty] = ms[empty]
-            ms = ref
+            ref = torch.as_tensor(np.asarray(ref).reshape(len(boxes), H, W) > 0, device=ms.device)
+            ms = torch.where((ref.sum((1, 2)) < 20)[:, None, None], ms, ref)
+        area = ms.sum((1, 2)).tolist()
         keep = [k for k in range(len(ms)) if not any(w in labels[k].lower() for w in DROP_WORDS)
-                and ms[k].sum() <= self.max_share * H * W]
-        ms = disjoint([ms[k] for k in keep])
-        out = [(m, labels[k]) for m, k in zip(ms, keep) if m.sum() >= self.min_px]
-        if not out:
+                and area[k] <= self.max_share * H * W]
+        if not keep:
             return np.zeros((0, H, W), bool), None, []
-        return np.stack([m for m, _ in out]), None, [l for _, l in out]
+        ms = disjoint(ms[keep])
+        big = (ms.sum((1, 2)) >= self.min_px).tolist()
+        if not any(big):
+            return np.zeros((0, H, W), bool), None, []
+        return ms[[j for j, b in enumerate(big) if b]], None, [labels[k] for k, b in zip(keep, big) if b]
 
 
 @SEGMENTERS.register("yoloe_sam2")

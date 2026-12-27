@@ -54,7 +54,7 @@ def _mem(hits):
 
 
 def _run(background):
-    cfg = NamingConfig(min_hits=2, min_view=400, rename_gain=1.5, rename_gap=10, background=background)
+    cfg = NamingConfig(min_hits=2, min_view=400, rename_gain=1.5, rename_gap=10, background=background, when="live")
     fake = Fake()
     st = NamingStage(cfg, namer=fake)
     step = lambda *a: (st.step(*a), st.wait())
@@ -74,6 +74,18 @@ def test_stage_names_once_and_renames_from_a_better_view():
         assert names[1]["name"] == "mug 3600" and names[1]["hint"] == "mug"
         assert st.n_named == 4                                                     # 2 first names + 2 renames
     assert not any(t is None for t in [v["hint"] for v in names.values()])
+
+
+def test_names_at_the_end_from_the_best_view():
+    fake = Fake()
+    st = NamingStage(NamingConfig(min_hits=2, min_view=400, when="end"), namer=fake)
+    st.step(_record(0, [30, 40, 50]), [1, 2, 9], _mem({1: 2, 2: 2}), ["mug", "chair", "mug"])
+    st.step(_record(1, [35, 20]), [1, 2], _mem({1: 3, 2: 3}), ["mug", "chair"])
+    assert not fake.calls and st.name(5) is None                                  # nothing named while tracking
+    assert st.name(2) == "chair 1600" and len(fake.calls) == 1                    # on request, from its best view
+    names = st.finish(lambda t: t)
+    assert names[1]["name"] == "mug 2500" and names[1]["frame"] == 0 and names[2]["name"] == "chair 1600"
+    assert len(fake.calls) == 2
 
 
 def test_merged_tracks_keep_the_surer_name():

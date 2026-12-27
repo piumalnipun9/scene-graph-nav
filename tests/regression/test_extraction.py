@@ -21,7 +21,7 @@ def check(name="living_room_s0_ep005", n_frames=20):
     from sgn.perception.pipeline import FeatureExtractor
     seq = CachedSequence(find(CACHE, name))
     ep = open_sequence(name)
-    cfg = FeatureConfig()
+    cfg = FeatureConfig(siglip="google/siglip-so400m-patch14-384")
     fx, det = FeatureExtractor(cfg), SequenceMasks(ep, cfg.min_mask_px)
     worst = dict(token=1.0, sig=1.0, centroid=0.0, fmap=1.0)
     for fi in range(min(n_frames, len(seq))):

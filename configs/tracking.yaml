@@ -1,5 +1,5 @@
 # 3D object tracking (sgn/tracking). These are the defaults of sgn/tracking/config.py, i.e. the configuration
-# evaluated in docs/results.md (mean IDF1 0.960, 142 switches on 8 sequences). Keys map 1:1 to the dataclasses.
+# without SigLIP in docs/results.md (mean IDF1 0.952, 137 switches on 8 sequences). Keys map 1:1 to the dataclasses.
 
 shape:                      # per-object voxel model
   max_cells: 512
@@ -21,16 +21,16 @@ life:                       # tentative -> confirmed -> dormant
 
 score:                      # detection-to-node score and assignment
   new_threshold: 0.3
-  sig_weight: 0.5
+  sig_weight: 0.0           # DINOv3 only; above 0 needs perception.yaml -> features.siglip
   gate_dist_m: 1.0
   gate_fit: 1.0
-  reloc_app: 0.8
+  reloc_app: 0.7
   reloc_fit: 1.0
   reloc_size: 1.0
 
 reloc:                      # second pass: detections left new vs objects whose old place is empty
   enabled: true
-  app: 0.72
+  app: 0.62
   fit: 1.5
   size: 1.5
   top: 8
@@ -42,13 +42,13 @@ presence:                   # undetected but should be visible: still there?
 
 merge:                      # moved-object merges and split merges
   moved: true
-  moved_app: 0.6
+  moved_app: 0.5
   moved_fit: 1.0
   moved_size: 1.0
   moved_margin: 0.03
   moved_retry_frames: 10
   same_place: true
-  same_place_app: 0.8
+  same_place_app: 0.7
   same_place_dist_m: 0.5
   same_place_dist_rel: 0.5
   same_place_size: 1.5

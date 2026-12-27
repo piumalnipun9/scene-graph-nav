@@ -23,7 +23,7 @@ segmentation:
 features:
   dino: models/dinov3-vits16plus-pretrain-lvd1689m   # DINOv3 ViT-S+/16, Hugging Face format
   dino_size: 672
-  siglip: google/siglip-so400m-patch14-384
+  siglip: ""                              # second appearance cue, e.g. google/siglip-so400m-patch14-384 (slow: 120 to 250 ms a frame); "" = off
   crop_context: 0.15
   quarter: 4
   dense_points: 256

@@ -46,7 +46,14 @@ class Node:
     pref: np.ndarray | None = None              # presence reference (unit pooled feature)
     present: int = 0                            # frames judged present by the presence check without a detection
     seen: list = field(default_factory=list)    # recent frames it was matched in
+    _looks: tuple | None = None
     gt_votes: Counter = field(default_factory=Counter)   # ground-truth ids of its detections (evaluation only)
+
+    def looks(self) -> np.ndarray:
+        """The token bank as one array [k, d]; made again only when the bank has changed."""
+        if self._looks is None or self._looks[0] is not self.bank:
+            self._looks = (self.bank, np.stack(self.bank))
+        return self._looks[1]
 
     @property
     def token(self) -> np.ndarray:
@@ -74,6 +81,8 @@ class Memory:
     # -------------------------------------------------------------------------------------------------- shape
     def _view_points(self, det: Detection) -> np.ndarray:
         """The detection's points that go into the voxel model: non-isolated ones, main clusters only."""
+        if det.clean is not None:
+            return det.clean
         P = det.dense
         if det.cover_ok is not None and det.cover_ok.sum() >= 8:
             P = P[det.cover_ok]

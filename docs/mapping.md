@@ -60,5 +60,7 @@ level only. The map is levelled with the sequence's up direction (`room_2` is ti
 **Known limits.** Not tested with noisy depth or drifting poses. What stands above 1.40 m or lies below 0.10 m is not in the
 2D map. Leftovers have no identity: an undetected thing that is moved is a new obstacle.
 
+In real time the walls and the map run in a process beside tracking (`sgn/mapping/room_process.py`; `RoomProcess.map()` gives the map at any time).
+
 A video of the map growing, with the camera image and a planned path: `python -m scripts.map_video <seq> --cache <cache.npz> --to <track> --out map.mp4`
 (options in `scripts/map_video.py`).

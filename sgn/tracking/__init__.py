@@ -6,6 +6,6 @@
     final = trk.final_ids(all_ids)               # after merges
 """
 from .config import TrackerConfig, load_config
-from .tracker import Tracker, track_sequence
+from .tracker import Tracker, prepare, track_sequence
 
-__all__ = ["Tracker", "TrackerConfig", "load_config", "track_sequence"]
+__all__ = ["Tracker", "TrackerConfig", "load_config", "prepare", "track_sequence"]

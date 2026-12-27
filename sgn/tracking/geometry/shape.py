@@ -13,21 +13,22 @@ geometry/batched.py does the same for all pairs of a frame at once on the GPU.
 from __future__ import annotations
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 YAWS = 12                           # turns tried by align (30 degrees apart)
 
 
 def spacing(V: np.ndarray) -> float:
     """Mean nearest-neighbour distance between the model's points (m), at least 5 mm."""
-    d = np.linalg.norm(V[:, None] - V[None], axis=-1)
-    np.fill_diagonal(d, np.inf)
-    m = d.min(1)
-    m = m[np.isfinite(m) & (m > 1e-6)]
+    if len(V) < 2:
+        return 0.005
+    m = cKDTree(V).query(V, 2)[0][:, 1]
+    m = m[m > 1e-6]
     return float(max(m.mean(), 0.005)) if len(m) else 0.005
 
 
 def fit(P: np.ndarray, V: np.ndarray, sp: float) -> float:
-    return float(np.linalg.norm(P[:, None] - V[None], axis=-1).min(1).mean() / sp)
+    return float(cKDTree(V).query(P)[0].mean() / sp)
 
 
 def _rotz(a: float) -> np.ndarray:
@@ -56,10 +57,7 @@ def align(P: np.ndarray, V: np.ndarray, sp: float, iters: int = 3) -> float:
 def dense_points(P: np.ndarray) -> np.ndarray:
     """bool [n]: points that are not isolated (4th-nearest-neighbour distance < 2 x the median). Isolated points are
     depth noise at mask edges."""
-    dP = np.linalg.norm(P[:, None] - P[None], axis=-1)
-    np.fill_diagonal(dP, np.inf)
-    kk = min(3, len(P) - 2)
-    k4 = np.partition(dP, kk, 1)[:, kk]
+    k4 = cKDTree(P).query(P, min(3, len(P) - 2) + 2)[0][:, -1]      # the point itself comes first
     return k4 < 2 * np.median(k4)
 
 

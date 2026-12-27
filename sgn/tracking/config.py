@@ -36,10 +36,10 @@ class LifecycleConfig:
 class ScoreConfig:
     """Detection-to-node score (association/scoring.py)."""
     new_threshold: float = 0.3      # score of the "new object" option: a pair must beat it to match
-    sig_weight: float = 0.5         # appearance = (1 - w) x DINO cosine + w x SigLIP cosine (best over the node's banks)
+    sig_weight: float = 0.0         # appearance = (1 - w) x DINO cosine + w x SigLIP cosine (best over the node's banks)
     gate_dist_m: float = 1.0        # "same place" pairs: centroids within this, or the view fits the node's shape ...
     gate_fit: float = 1.0           # ... with relative fit below this (big objects seen as a sliver)
-    reloc_app: float = 0.8          # "relocated" pairs (dormant nodes only): appearance at least this,
+    reloc_app: float = 0.7          # "relocated" pairs (dormant nodes only): appearance at least this,
     reloc_fit: float = 1.0          # aligned shape fit at most this,
     reloc_size: float = 1.0         # size difference (sum of |log extent ratio|) at most this
 
@@ -48,7 +48,7 @@ class ScoreConfig:
 class RelocationConfig:
     """Second pass for detections left unmatched (association/relocation.py)."""
     enabled: bool = True
-    app: float = 0.72               # appearance needed for a node whose old place is known to be empty
+    app: float = 0.62               # appearance needed for a node whose old place is known to be empty
     fit: float = 1.5                # aligned shape fit at most this
     size: float = 1.5               # size difference at most this
     top: int = 8                    # candidates per detection, by appearance
@@ -66,13 +66,13 @@ class PresenceConfig:
 class MergeConfig:
     """Track merging (merging.py)."""
     moved: bool = True              # an object moved while out of view: its new track is merged into the old identity
-    moved_app: float = 0.6
+    moved_app: float = 0.5
     moved_fit: float = 1.0
     moved_size: float = 1.0
     moved_margin: float = 0.03      # the pair must beat both sides' next-best candidate by this much
     moved_retry_frames: int = 10    # every this many frames, every dormant node is compared again
     same_place: bool = True         # two active nodes on one object (a split): merged
-    same_place_app: float = 0.8
+    same_place_app: float = 0.7
     same_place_dist_m: float = 0.5  # centroids within max(this, same_place_dist_rel x size)
     same_place_dist_rel: float = 0.5
     same_place_size: float = 1.5

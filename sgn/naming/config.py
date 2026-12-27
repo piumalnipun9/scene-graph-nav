@@ -14,6 +14,7 @@ class NamingConfig:
     rename_gain: float = 1.5        # name again when a new view scores this many times the named one ...
     rename_gap: int = 15            # ... and at least this many processed frames have passed
     batch: int = 8                  # objects per forward pass
+    when: str = "end"               # end: keep each track's best view, name at the end or on request | live: name while tracking
     background: bool = True         # name in a worker thread, so the tracker never waits for the captioner
     min_quote_conf: float = 0.7     # text between quotes stays in the name only when its lowest token probability is this high
     context: float = 0.3            # border around the mask in the close-up view

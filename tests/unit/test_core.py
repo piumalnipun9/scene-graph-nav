@@ -26,6 +26,22 @@ def test_registry():
     assert R.build("a", 3).x == 3 and R.names() == ["a"]
 
 
+def test_ahead_keeps_order_and_passes_errors_on():
+    from sgn.utils.ahead import ahead
+    assert list(ahead(iter(range(50)))) == list(range(50))
+
+    def broken():
+        yield 1
+        raise ValueError("no")
+    it = ahead(broken())
+    assert next(it) == 1
+    try:
+        next(it)
+        assert False
+    except ValueError:
+        pass
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"):

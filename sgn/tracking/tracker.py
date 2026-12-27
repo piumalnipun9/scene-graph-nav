@@ -2,7 +2,7 @@
 
 Per frame (Tracker.step):
   1. cues        every (detection, node) pair: 2D overlap of the node's projected shape with the mask, appearance
-                 (DINOv3 + SigLIP), 3D distance, shape fit, aligned shape fit for nodes that may have moved
+                 (DINOv3, and SigLIP if sig_weight > 0), 3D distance, shape fit, aligned shape fit for nodes that may have moved
                  (association/cues.py)
   2. assignment  one score per pair (same place, or relocated for dormant nodes) and one Hungarian problem with a
                  "new object" option per detection (association/scoring.py)
@@ -26,10 +26,23 @@ from .association.presence import mask_weight, presence, region_feature, should_
 from .association.relocation import relocate
 from .association.scoring import assign, score_matrix
 from .config import TrackerConfig
-from .geometry import batched
+from .geometry import batched, shape
 from .memory import DORMANT, Memory
 from .merging import merge_moved, note_distinct, same_place_merge
 from ..core.structures import Detection, Frame
+
+
+def prepare(frame: Frame, dets: list[Detection], cfg: TrackerConfig) -> None:
+    """What the memory needs of each detection and that depends on nothing else, so it can be done ahead of tracking:
+    its non-isolated points, those of its main clusters, and the presence reference."""
+    if frame.fmap is not None:                          # once here, not once per region (stored as float16)
+        frame.fmap = np.asarray(frame.fmap, np.float32)
+    mem = Memory(cfg.shape, cfg.life)
+    for d in dets:
+        d.cover_ok = shape.dense_points(d.dense)
+        d.clean = mem._view_points(d)
+        if cfg.presence.enabled and frame.fmap is not None:
+            d.pref = region_feature(frame.fmap, mask_weight(unpack(d.mask_q, frame.shape), frame.fmap.shape[0]))
 
 
 class Tracker:
@@ -41,7 +54,13 @@ class Tracker:
     def step(self, frame: Frame, dets: list[Detection]) -> list[int]:
         """Track one frame. Returns the identity given to each detection (before later merges: see final_ids)."""
         cfg, mem, fi = self.cfg, self.mem, frame.index
-        self._prepare(frame, dets)
+        if frame.fmap is not None:
+            frame.fmap = np.asarray(frame.fmap, np.float32)
+        if cfg.score.sig_weight == 0:
+            for d in dets:
+                d.sig = None
+        if dets and dets[0].clean is None:
+            prepare(frame, dets, cfg)
         nodes = list(mem.nodes)
         cues = pair_cues(dets, nodes, frame) if dets and nodes else None
         vis = np.stack([cues.inview, cues.visible], 1) if cues is not None else node_visibility(nodes, frame)
@@ -81,17 +100,6 @@ class Tracker:
             note_distinct(mem, fi, frame.shape)
             same_place_merge(mem, fi, m, cfg.score.sig_weight)
         return ids
-
-    def _prepare(self, frame: Frame, dets: list[Detection]) -> None:
-        """Per-detection data the memory needs: non-isolated points, and the presence reference."""
-        if not dets:
-            return
-        for d, ok in zip(dets, batched.dense_points_batch(np.stack([d.dense for d in dets]))):
-            d.cover_ok = ok
-        if self.cfg.presence.enabled and frame.fmap is not None:
-            G = frame.fmap.shape[0]
-            for d in dets:
-                d.pref = region_feature(frame.fmap, mask_weight(unpack(d.mask_q, frame.shape), G))
 
     def _still_there(self, n, frame: Frame) -> bool:
         p = self.cfg.presence

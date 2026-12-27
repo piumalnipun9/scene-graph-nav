@@ -9,6 +9,7 @@ min_view: 2500              # views smaller than this (mask pixels, halved at th
 rename_gain: 1.5            # name again from a view this many times better ...
 rename_gap: 15              # ... and at least this many processed frames later
 batch: 8
-background: true            # captioning in a worker thread (the tracker does not wait)
+when: end                   # end: only keep each track's best view, name at the end (or NamingStage.name(track)) | live: while tracking
+background: true            # live: captioning in a worker thread (the tracker does not wait)
 min_quote_conf: 0.7         # text from signs stays in a name only when the model is this sure of it
 context: 0.3

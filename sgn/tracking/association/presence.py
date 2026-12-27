@@ -26,7 +26,7 @@ def region_feature(fmap: np.ndarray, weight: np.ndarray) -> np.ndarray | None:
     w = weight.astype(np.float32)
     if w.sum() < 1e-3:
         return None
-    f = np.tensordot(w, fmap.astype(np.float32), axes=([0, 1], [0, 1])) / w.sum()
+    f = np.tensordot(w, np.asarray(fmap, np.float32), axes=([0, 1], [0, 1])) / w.sum()
     return f / max(float(np.linalg.norm(f)), 1e-8)
 
 

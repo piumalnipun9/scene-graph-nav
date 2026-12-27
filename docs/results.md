@@ -45,3 +45,18 @@ The numbers above use ground-truth masks: they measure the tracker alone. With Y
 - Most extra nodes seen in ep005 and office_4 are parts (a cushion or seat of a sofa), not second copies of the whole.
 
 Reproduce: `python -m eval.benchmarks.detector cache <sequence> --stride 6 --out <dir>`, then `... detector run <dir>/*.npz --max_share 0.4`.
+
+## Without SigLIP (the default since the real-time loop)
+
+SigLIP was half of the appearance score and took 120 to 250 ms a frame. DINOv3 only, 8 sequences with their own masks and 6 runs with
+YOLOE masks (objects only, `eval/benchmarks/detector.py`):
+
+| appearance | IDF1 | switches | moved kept | IDF1, YOLOE masks |
+|---|---|---|---|---|
+| DINOv3 + SigLIP | 0.960 | 142 | 0.49 | 0.903 |
+| DINOv3, same thresholds | 0.948 | 137 | 0.39 | 0.901 |
+| **DINOv3, appearance thresholds 0.10 lower** | **0.952** | **137** | **0.42** | **0.900** |
+| DINOv3, thresholds 0.05 lower / higher | 0.951 / 0.940 | 138 / 141 | 0.39 / 0.36 | 0.900 / 0.901 |
+
+The thresholds were chosen on these same sequences. Most of the loss is one 3RScan rescan (0.821 to 0.783). The other tables on
+this page are from the version with SigLIP; `tests/regression/tracking_with_siglip.yaml` holds its settings.

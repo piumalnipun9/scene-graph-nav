@@ -35,4 +35,5 @@ class Detection:
     box_q: np.ndarray               # [4] xyxy at 1/q resolution
     gt_id: int = -1                 # ground-truth object id (evaluation only, never used for decisions)
     cover_ok: np.ndarray | None = None   # [256] bool: dense points that are not isolated (filled in by the tracker)
+    clean: np.ndarray | None = None      # the points that go into the object's voxels (filled in by the tracker)
     pref: np.ndarray | None = None       # pooled features under the mask (filled in by the tracker for presence)

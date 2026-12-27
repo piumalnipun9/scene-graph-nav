@@ -19,6 +19,10 @@ _rots: dict = {}
 def set_device(name: str) -> None:
     global _device
     _device = torch.device(name)
+    if _device.type == "cuda" and _device not in _rots:     # the first calls are slow: not in the first frames
+        p = np.random.default_rng(0).random((2, 64, 3), np.float32)
+        fit_matrix(p, p, np.ones(2))
+        align_batch(p, p, np.ones(2))
 
 
 def device() -> torch.device:
@@ -51,19 +55,6 @@ def fit_matrix(P: np.ndarray, V: np.ndarray, sp: np.ndarray) -> np.ndarray:
         d = torch.cdist(Pt, Vc.reshape(m * K, 3)).reshape(Nd, n, m, K)
         out.append((d.min(-1).values.mean(1) / _t(sp[a:a + step])[None]).cpu().numpy())
     return np.concatenate(out, 1)
-
-
-@torch.no_grad()
-def dense_points_batch(P: np.ndarray) -> np.ndarray:
-    """shape.dense_points for every detection of a frame: P [Nd, n, 3] -> bool [Nd, n]."""
-    if _device.type == "cpu":
-        return np.stack([shape.dense_points(p) for p in P])
-    X = _t(P)
-    d = torch.cdist(X, X)
-    d.diagonal(dim1=1, dim2=2).fill_(float("inf"))
-    kk = min(3, X.shape[1] - 2)
-    k4 = d.kthvalue(kk + 1, dim=2).values
-    return (k4 < 2 * k4.quantile(0.5, dim=1, keepdim=True)).cpu().numpy()
 
 
 def align_batch(P: np.ndarray, V: np.ndarray, sp: np.ndarray, iters: int = 3) -> np.ndarray:

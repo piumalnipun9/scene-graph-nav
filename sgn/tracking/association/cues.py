@@ -55,21 +55,29 @@ class PairCues:
         return (1 - sig_weight) * self.app_dino + sig_weight * self.app_sig
 
 
-def project_node(n: Node, frame: Frame):
-    """(u, v) of the node's visible points at 1/q resolution, and its inview / visible shares."""
-    ui, vi, inimg, vis = shape.project_points(n.V, frame.c2w, frame.K, frame.depth_q, frame.q, OCC_TOL_M, OCC_TOL_REL)
-    return ui[vis], vi[vis], float(inimg.mean()), float(vis.mean())
+def project_nodes(nodes: list[Node], frame: Frame) -> list[tuple]:
+    """Per node: (u, v) of its visible points at 1/q resolution, and its inview / visible shares."""
+    if not nodes:
+        return []
+    ui, vi, inimg, vis = shape.project_points(np.concatenate([n.V for n in nodes]), frame.c2w, frame.K, frame.depth_q,
+                                              frame.q, OCC_TOL_M, OCC_TOL_REL)
+    out, a = [], 0
+    for n in nodes:
+        s = slice(a, a + len(n.V))
+        a = s.stop
+        out.append((ui[s][vis[s]], vi[s][vis[s]], float(inimg[s].mean()), float(vis[s].mean())))
+    return out
 
 
 def node_visibility(nodes: list[Node], frame: Frame) -> np.ndarray:
     """[Nm, 2] (inview, visible) of every node."""
-    return np.array([project_node(n, frame)[2:] for n in nodes], np.float32).reshape(len(nodes), 2)
+    return np.array([p[2:] for p in project_nodes(nodes, frame)], np.float32).reshape(len(nodes), 2)
 
 
 def pair_cues(dets: list[Detection], nodes: list[Node], frame: Frame) -> PairCues:
     Nd, Nm = len(dets), len(nodes)
     hw = frame.shape
-    proj = [project_node(n, frame) for n in nodes]
+    proj = project_nodes(nodes, frame)
     dm = np.stack([unpack(d.mask_q, hw) for d in dets])                         # [Nd, h, w]
     proj_in_mask = np.zeros((Nd, Nm), np.float32)
     hull = np.zeros((Nm,) + tuple(hw), np.uint8)
@@ -77,9 +85,12 @@ def pair_cues(dets: list[Detection], nodes: list[Node], frame: Frame) -> PairCue
         if len(u) >= 3:
             proj_in_mask[:, j] = dm[:, v, u].mean(1)
             cv2.fillConvexPoly(hull[j], cv2.convexHull(np.stack([u, v], 1).astype(np.int32)), 1)
-    hf = hull.reshape(Nm, -1).astype(np.float32)
-    inter = dm.reshape(Nd, -1).astype(np.float32) @ hf.T
-    hull_iou = inter / np.maximum(dm.sum((1, 2))[:, None] + hf.sum(1)[None] - inter, 1)
+    seen = [j for j, p in enumerate(proj) if len(p[0]) >= 3]                    # the others have no outline: IoU 0
+    hull_iou = np.zeros((Nd, Nm), np.float32)
+    if seen:
+        hf = hull[seen].reshape(len(seen), -1).astype(np.float32)
+        inter = dm.reshape(Nd, -1).astype(np.float32) @ hf.T
+        hull_iou[:, seen] = inter / np.maximum(dm.sum((1, 2))[:, None] + hf.sum(1)[None] - inter, 1)
 
     dc = np.stack([d.centroid for d in dets]); nc = np.stack([n.centroid for n in nodes])
     de = np.stack([d.extent for d in dets]); ne = np.stack([n.extent for n in nodes])
@@ -91,7 +102,7 @@ def pair_cues(dets: list[Detection], nodes: list[Node], frame: Frame) -> PairCue
     fit = batched.fit_matrix(P, Vs, sps)
 
     dt = np.stack([d.token for d in dets])
-    app_dino = np.stack([(dt @ np.stack(n.bank).T).max(1) for n in nodes], 1).astype(np.float32)
+    app_dino = np.stack([(dt @ n.looks().T).max(1) for n in nodes], 1).astype(np.float32)
     app_sig = app_dino.copy()
     if dets[0].sig is not None:
         ds = np.stack([d.sig for d in dets]).astype(np.float32)

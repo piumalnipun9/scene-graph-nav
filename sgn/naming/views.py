@@ -7,7 +7,7 @@ import numpy as np
 def view_score(mask: np.ndarray) -> float:
     """Larger is better: pixels of the mask, halved when the mask touches the image border (the object is cut off).
     Masks that are tiny give the captioner too little to see, so the stage ignores scores under min_view."""
-    n = float(mask.sum())
+    n = float(np.count_nonzero(mask))
     if n == 0:
         return 0.0
     edge = mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()
