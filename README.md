@@ -118,13 +118,13 @@ stages of `configs/pipeline.yaml` the living room runs at 3.8 fps.
 
 **Names and relations in the background** (`sgn/scene_graph/background.py`, `realtime.yaml -> background`): a process that tracking never
 waits for. An object is named from its best view, and again when a much better one comes; relations are scored on frames
-with a new or moved object, and once a second. Cost, measured while other people's jobs kept the GPUs 50 to 100 % busy (so
-all numbers are lower than above):
+with a new or moved object, and once a second. Cost (the second GPU
+was half busy with another job):
 
 | fps | tracking and map only | + background, same GPU | + background on a second GPU (`--background_device cuda:1`) |
 |---|---|---|---|
-| Infinigen living room | 8.0 | 7.0 | 8.0 |
-| Replica room_2 | 7.8 | 6.9 | 7.5 |
+| Infinigen living room | 10.3 | 9.2 | 10.4 |
+| Replica room_2 | 10.2 | 9.0 | 10.2 |
 
 A name comes about 3 s and the first relations 2 to 3 s after an object is confirmed (medians). The graph is as good as with every frame
 scored ([scene_graph.md](docs/scene_graph.md#in-the-background)).
