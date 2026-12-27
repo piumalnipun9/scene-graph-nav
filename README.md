@@ -103,8 +103,8 @@ floor plan; structure stage, see `docs/structure.md`), `scene_graph.json` / `.tx
 python main.py --config configs/realtime.yaml --source replica:room_2 --stride 20 --out outputs/live            # as fast as it goes
 python main.py --config configs/realtime.yaml --source replica:room_2 --stride 20 --rate 9 --out outputs/live   # frames arrive as from a 9 fps camera
 ```
-Objects (found, fused, followed, taken out when gone), walls, floor and the 2D map, with YOLOE masks; names are made after
-the run or on request (`NamingStage.name(track)`), relations are left out. One Quadro RTX 5000 (16 GB), other jobs on the CPU:
+Objects (found, fused, followed, taken out when gone), walls, floor and the 2D map, with YOLOE masks. Names and
+relations of confirmed objects are made in the background (below). Without them, on one Quadro RTX 5000 (16 GB), other jobs on the CPU:
 
 | | objects per frame | fps | delay at a 9 fps camera |
 |---|---|---|---|
@@ -115,6 +115,19 @@ Delay: from the image to the tracked objects; the map takes up to about 0.1 s mo
 walls + map run in processes of their own (`sgn/perception/worker.py`, `sgn/mapping/room_process.py`); `--one_by_one` turns
 that off, with the same results. Poses and depth are the datasets' own: a live camera is not connected yet. With all
 stages of `configs/pipeline.yaml` the living room runs at 3.8 fps.
+
+**Names and relations in the background** (`sgn/scene_graph/background.py`, `realtime.yaml -> background`): a process that tracking never
+waits for. An object is named from its best view, and again when a much better one comes; relations are scored on frames
+with a new or moved object, and once a second. Cost, measured while other people's jobs kept the GPUs 50 to 100 % busy (so
+all numbers are lower than above):
+
+| fps | tracking and map only | + background, same GPU | + background on a second GPU (`--background_device cuda:1`) |
+|---|---|---|---|
+| Infinigen living room | 8.0 | 7.0 | 8.0 |
+| Replica room_2 | 7.8 | 6.9 | 7.5 |
+
+A name comes about 3 s and the first relations 2 to 3 s after an object is confirmed (medians). The graph is as good as with every frame
+scored ([scene_graph.md](docs/scene_graph.md#in-the-background)).
 
 As a library:
 
@@ -140,12 +153,12 @@ sgn/
     worker.py               perception ahead of tracking, in a process of its own
   tracking/                 tracker.py, memory.py, merging.py, config.py, association/, geometry/
   structure/                structure.py, surface.py: floor, ceiling and walls as flat surfaces with openings; mesh export
-  relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, graph.py
+  relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, scores.py, graph.py
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
   mapping/                  scene_map.py: SceneMapper (pipeline stage), SceneMap (for planners); grid2d.py; room_process.py (walls + map beside tracking)
   navigation/               plan.py (command line), planner.py, astar.py, follow.py (walks a path)
   live/                     client.py (Robot), go_to.py (command line), protocol.py
-  scene_graph/              stage.py (pipeline stage), graph.py (the graph and its questions), show.py (command line), draw.py
+  scene_graph/              stage.py (pipeline stage), graph.py (the graph and its questions), background.py (names and relations beside tracking), show.py (command line), draw.py
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies

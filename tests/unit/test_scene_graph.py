@@ -29,8 +29,8 @@ class Rel(RelationStage):
             k = np.ones(len(f), bool) if keep is None else keep(f, s, o)
             return pooled(s[k], o[k], sc[k], VOCAB) if k.any() else {}
 
-        def graph(self, resolve=None, keep=None):
-            return edges(self.pooled(resolve, keep), self.thresholds)
+        def graph_of(self, pool):
+            return edges(pool, self.thresholds)
 
         def name(self, i, labels=None):
             return str(i)

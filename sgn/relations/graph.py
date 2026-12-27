@@ -23,15 +23,19 @@ def pooled(sub, obj, scores, vocab) -> dict:
     """{(s, o): {relation: mean over the frames the pair was scored of its group's best phrase}}."""
     vocab = [str(v) for v in vocab]
     cols = {r: [i for i, v in enumerate(vocab) if v in g] for r, g in GROUPS.items()}
-    acc, cnt = defaultdict(lambda: np.zeros(len(RELS))), defaultdict(int)
     sc = np.asarray(scores, np.float32).reshape(len(sub), -1)
     best = np.stack([sc[:, c].max(1) if c else np.zeros(len(sc)) for c in cols.values()], 1)
-    for s, o, b in zip(sub, obj, best):
-        if s == o:
-            continue
-        acc[(int(s), int(o))] += b
-        cnt[(int(s), int(o))] += 1
-    return {k: dict(zip(RELS, v / cnt[k])) for k, v in acc.items()}
+    pairs = np.stack([np.asarray(sub, np.int64), np.asarray(obj, np.int64)], 1)
+    k = pairs[:, 0] != pairs[:, 1]
+    pairs, best = pairs[k], best[k]
+    if not len(pairs):
+        return {}
+    _, first, inv = np.unique(pairs[:, 0] << 32 | pairs[:, 1], return_index=True, return_inverse=True)
+    acc = np.zeros((len(first), len(RELS)))
+    np.add.at(acc, inv, best)
+    mean = (acc / np.bincount(inv)[:, None]).tolist()
+    order = np.argsort(first)                               # as the pairs came: ties go to the earlier one
+    return {(s, o): dict(zip(RELS, mean[i])) for i, (s, o) in zip(order.tolist(), pairs[first[order]].tolist())}
 
 
 def _undirected(pool: dict, rel: str) -> dict:

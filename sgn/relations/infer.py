@@ -24,17 +24,12 @@ import torch
 
 from . import model as ra_model
 from .geometry3d import K as K18, K3, pair_features, summarize
-from .graph import edges, pooled
+from .scores import THRESHOLDS, PairScores
 from .regions import encode, select
 from ..structure import DS, FLOOR, Structure, structure_name
 from ..structure.points import VoxelPoints, world_grid
 from .vocab import ORIGINAL_VOCAB, PHRASES
 
-# Edge thresholds chosen on the 3RScan validation scans (RelateAnything3D: ra3d.eval.thresholds) for the released heads.
-THRESHOLDS = {
-    "stage2_3d": {"on": 0.77, "in": 0.85, "mounted_on": 0.96, "near": 0.93},
-    "original": {"on": 0.23, "in": 0.49, "mounted_on": 0.29, "near": 0.24},
-}
 QUERY_PTS = 1000           # points per object in the cue queries (summaries use up to 3000)
 REFRESH = 10               # an object's summary is rebuilt when its points changed and it is this many frames old
 
@@ -44,6 +39,7 @@ class Cues:
 
     def __init__(self):
         self.rng = np.random.default_rng(0)
+        self.refresh = REFRESH
         self.store = {}
         self.ms = 0.0
 
@@ -56,7 +52,7 @@ class Cues:
         p = self.points.get(i)
         n = 0 if p is None else len(p)
         old = self.store.get(i)
-        if old is not None and (old[1] == n or self.fi - old[0] < REFRESH):
+        if old is not None and (old[1] == n or self.fi - old[0] < self.refresh):
             return old[2]
         val = None
         if n >= 10:
@@ -84,7 +80,7 @@ class Cues:
         return f
 
 
-class RelateAnything3D:
+class RelateAnything3D(PairScores):
     """head: a RelateAnything3D checkpoint (None: RelateAnything's released model, 2D only).
     structure: add floor / ceiling / wall regions from depth (True, or a Structure that something else updates, then pass
     its regions to frame()). floor_z: floor height (estimated when None)."""
@@ -108,10 +104,6 @@ class RelateAnything3D:
         self.reset_records()
 
     # ---------------------------------------------------------------------------------------------------- state
-    def reset_records(self):
-        self.records = {"frame": [], "sub": [], "obj": [], "scores": []}
-        self.fi = 0
-
     @property
     def backbone(self):
         if self._backbone is None and self.dinov3:
@@ -173,10 +165,7 @@ class RelateAnything3D:
             N = len(kid)
             keep = res["valid_mask"][0].cpu().numpy().astype(bool) & (s < N) & (o < N) & (s != o)
             out.update(sub=kid[s[keep]], obj=kid[o[keep]], scores=sc[keep].astype(np.float16))
-            for k in ("sub", "obj", "scores"):
-                self.records[k].append(out[k])
-            self.records["frame"].append(np.full(int(keep.sum()), self.fi))
-        self.fi += 1
+        self.add(out["sub"], out["obj"], out["scores"])
         return out
 
     def _features(self, rgb, fmap):
@@ -196,35 +185,5 @@ class RelateAnything3D:
                 p = P[sel]
                 d = np.linalg.norm(p - np.median(p, 0), axis=1)           # drop mask-edge points behind the object
                 self.points.add(i, p[d <= np.percentile(d, 95) + 0.05])
-
-    # ---------------------------------------------------------------------------------------------------- graph
-    def pooled(self, resolve=None, keep=None) -> dict:
-        """{(s, o): {relation: score}} over every frame so far. resolve: id -> current id (a tracker's merges);
-        keep(frames, subjects, objects) -> bool array: which of the scored pairs to use."""
-        r = self.records
-        if not r["sub"]:
-            return {}
-        sub, obj = np.concatenate(r["sub"]), np.concatenate(r["obj"])
-        wall = self.structure.resolve if self.structure is not None else int
-        fix = np.vectorize(lambda i: wall(int(i)) if structure_name(int(i)) else resolve(int(i)) if resolve else i,
-                           otypes=[np.int64])
-        sub, obj = fix(sub), fix(obj)
-        sc = np.concatenate(r["scores"])
-        if keep is not None:
-            k = keep(np.concatenate(r["frame"]), sub, obj)
-            sub, obj, sc = sub[k], obj[k], sc[k]
-        return pooled(sub, obj, sc, self.vocab) if len(sub) else {}
-
-    def graph(self, thresholds: dict | None = None, structure_subjects: bool = False, resolve=None, keep=None) -> set:
-        """{(subject id, relation, object id)} over every frame so far (relations: on, in, near, mounted_on).
-        Floor / ceiling / wall are objects of relations only, unless structure_subjects. resolve, keep: as pooled()."""
-        e = edges(self.pooled(resolve, keep), thresholds or self.thresholds)
-        return e if structure_subjects else {x for x in e if structure_name(x[0]) is None}
-
-    @staticmethod
-    def name(i: int, labels: dict | None = None) -> str:
-        """Display name: floor / ceiling / wall for structure ids, labels[i] or the id otherwise."""
-        return structure_name(i) or (labels or {}).get(i, str(i))
-
 
 __all__ = ["RelateAnything3D", "THRESHOLDS", "FLOOR"]

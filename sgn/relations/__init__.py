@@ -6,6 +6,7 @@ branch fed by metric cues from the tracks' voxel shapes, and floor / ceiling / w
 
   stage.py        RelationStage: the pipeline stage (main.py, configs/relations.yaml)
   infer.py        RelateAnything3D: frames in, scored pairs out, pooled into a graph
+  scores.py       PairScores: the scores of all frames, pooled into a graph (no model)
   model.py        loading the head (feature adapter, Geo3D 3D branch, forward hooks)
   geometry3d.py   the 18 pairwise 3D cues
   structure.py    floor / ceiling / wall regions from depth

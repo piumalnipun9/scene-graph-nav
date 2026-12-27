@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from .infer import RelateAnything3D
+from .scores import PairScores
 from ..structure import structure_name
 
 
@@ -45,7 +46,65 @@ def load_config(path: str | None = None, device: str | None = None) -> Relations
     return cfg
 
 
-class RelationStage:
+class RelationEdges:
+    """Scored frames -> edges between tracks. The scores come from add()."""
+
+    def __init__(self, cfg: RelationsConfig):
+        self.cfg = cfg
+        self.rel = PairScores(thresholds=cfg.thresholds or None)
+        self.ms: list[float] = []
+        self.frames: list[int] = []         # processed-frame index of every scored frame
+
+    def add(self, frame: int, sub, obj, scores, ms: float) -> None:
+        self.rel.add(sub, obj, scores)
+        self.frames.append(frame)
+        self.ms.append(ms)
+
+    structure_name = staticmethod(structure_name)
+
+    def place(self, i: int):
+        """World centre and size of a floor / ceiling / wall."""
+        s = getattr(self.rel, "structure", None)
+        return s.place(i) if s is not None else None
+
+    @property
+    def floor_z(self) -> float | None:
+        """Height of the floor, once it was seen."""
+        return self.rel.structure.floor_z if self.rel.structure is not None else None
+
+    def edges(self, resolve, labels: dict | None = None, hits: dict | None = None, span: dict | None = None) -> list[dict]:
+        """Edges over every frame, with ids resolved through later merges: [{subject, relation, object, score,
+        subject_label, object_label}]. hits: {track id: matched detections}, to leave out short-lived tracks.
+        span: {track id: (first, last processed frame)}: only these tracks (and floor / walls), and only from frames
+        inside the spans of both."""
+        keep = None if span is None else self._within(span)
+        pool = self.rel.pooled(resolve=resolve, keep=keep)
+        out = []
+        for s, r, o in sorted(self.rel.graph_of(pool)):
+            if hits is not None and any(structure_name(x) is None and hits.get(x, 0) < self.cfg.min_hits
+                                        for x in (s, o)):
+                continue
+            sc = max(pool.get((s, o), {}).get(r, 0.0), pool.get((o, s), {}).get(r, 0.0) if r == "near" else 0.0)
+            out.append({"subject": int(s), "relation": r, "object": int(o), "score": round(float(sc), 4),
+                        "subject_label": self.rel.name(s, labels), "object_label": self.rel.name(o, labels)})
+        return out
+
+    def _within(self, span: dict):
+        def keep(frames, sub, obj):
+            f = np.asarray(self.frames)[frames]
+            ok = np.ones(len(f), bool)
+            for ids in (sub, obj):
+                u, inv = np.unique(ids, return_inverse=True)
+                lim = np.array([(0, 1 << 60) if structure_name(int(i)) else span.get(int(i), (1, 0)) for i in u]).reshape(-1, 2)
+                ok &= (f >= lim[inv, 0]) & (f <= lim[inv, 1])
+            return ok
+        return keep
+
+    def timing(self) -> dict:
+        return {"relation_frames": len(self.ms),
+                "relation_ms_median": round(float(np.median(self.ms)), 1) if self.ms else None}
+
+class RelationStage(RelationEdges):
     def __init__(self, cfg: RelationsConfig, structure=None):
         """structure: the pipeline's Structure (sgn.structure), updated before step(); None: one of its own."""
         self.cfg, self.shared = cfg, structure is not None and cfg.structure
@@ -77,47 +136,3 @@ class RelationStage:
                        regions=self.rel.structure.regions if self.shared else None)
         self.frames.append(f.index)
         self.ms.append(1000 * (time.perf_counter() - t))
-
-    structure_name = staticmethod(structure_name)
-
-    def place(self, i: int):
-        """World centre and size of a floor / ceiling / wall."""
-        s = getattr(self.rel, "structure", None)
-        return s.place(i) if s is not None else None
-
-    @property
-    def floor_z(self) -> float | None:
-        """Height of the floor, once it was seen."""
-        return self.rel.structure.floor_z if self.rel.structure is not None else None
-
-    def edges(self, resolve, labels: dict | None = None, hits: dict | None = None, span: dict | None = None) -> list[dict]:
-        """Edges over every frame, with ids resolved through later merges: [{subject, relation, object, score,
-        subject_label, object_label}]. hits: {track id: matched detections}, to leave out short-lived tracks.
-        span: {track id: (first, last processed frame)}: only these tracks (and floor / walls), and only from frames
-        inside the spans of both."""
-        keep = None if span is None else self._within(span)
-        pool = self.rel.pooled(resolve=resolve, keep=keep)
-        out = []
-        for s, r, o in sorted(self.rel.graph(resolve=resolve, keep=keep)):
-            if hits is not None and any(structure_name(x) is None and hits.get(x, 0) < self.cfg.min_hits
-                                        for x in (s, o)):
-                continue
-            sc = max(pool.get((s, o), {}).get(r, 0.0), pool.get((o, s), {}).get(r, 0.0) if r == "near" else 0.0)
-            out.append({"subject": int(s), "relation": r, "object": int(o), "score": round(float(sc), 4),
-                        "subject_label": self.rel.name(s, labels), "object_label": self.rel.name(o, labels)})
-        return out
-
-    def _within(self, span: dict):
-        def keep(frames, sub, obj):
-            f = np.asarray(self.frames)[frames]
-            ok = np.ones(len(f), bool)
-            for ids in (sub, obj):
-                u, inv = np.unique(ids, return_inverse=True)
-                lim = np.array([(0, 1 << 60) if structure_name(int(i)) else span.get(int(i), (1, 0)) for i in u]).reshape(-1, 2)
-                ok &= (f >= lim[inv, 0]) & (f <= lim[inv, 1])
-            return ok
-        return keep
-
-    def timing(self) -> dict:
-        return {"relation_frames": len(self.ms),
-                "relation_ms_median": round(float(np.median(self.ms)), 1) if self.ms else None}

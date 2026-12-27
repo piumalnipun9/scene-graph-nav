@@ -10,6 +10,7 @@ rename_gain: 1.5            # name again from a view this many times better ...
 rename_gap: 15              # ... and at least this many processed frames later
 batch: 8
 when: end                   # end: only keep each track's best view, name at the end (or NamingStage.name(track)) | live: while tracking
+                            # (not used by configs/realtime.yaml, which names in a process of its own)
 background: true            # live: captioning in a worker thread (the tracker does not wait)
 min_quote_conf: 0.7         # text from signs stays in a name only when the model is this sure of it
 context: 0.3

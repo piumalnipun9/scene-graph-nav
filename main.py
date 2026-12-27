@@ -11,7 +11,7 @@ deleted), summary.json (counts, timing; identity metrics when the sequence has g
 the naming stage runs), scene_graph.json, .txt and .png (scene graph stage: objects, relations that hold at the end, log of changes), structure.json,
 .npz, .ply and .png (structure stage: floor, ceiling and walls as flat surfaces with openings, and their mesh),
 room_map.npz and .png (mapping stage: the 2D floor map for planning, and what stands on it).
-Real time (tracking, walls, floor and map; names afterwards): --config configs/realtime.yaml
+Real time (tracking, walls, floor and map; names and relations in the background): --config configs/realtime.yaml
 Stages and settings: configs/pipeline.yaml, configs/perception.yaml, configs/tracking.yaml.
 """
 from __future__ import annotations
@@ -65,6 +65,7 @@ def main():
     ap.add_argument("--save_cache", help="also write the perception output as a detection cache")
     ap.add_argument("--one_by_one", action="store_true", help="no overlap between frames (to time stages, or to debug)")
     ap.add_argument("--rate", type=float, help="give out frames at this many per second, like a camera (default: as fast as possible)")
+    ap.add_argument("--background_device", help="GPU for names and relations, e.g. cuda:1 (default: the config's background.device)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -87,8 +88,9 @@ def main():
             print("relations stage skipped: a detection cache has no images / feature maps", flush=True)
         else:
             relations = True                # made below, once the sequence is open
+    background = None if a.one_by_one or a.cache else cfg.get("background")     # names and relations beside tracking
     naming = None
-    if "naming" in stages:
+    if "naming" in stages and not background:
         if a.cache:
             print("naming stage skipped: a detection cache has no images", flush=True)
         else:
@@ -126,20 +128,36 @@ def main():
         seq = open_sequence(a.source)
         info, writer = {"records": deque(), "done": []}, CacheWriter() if a.save_cache else None
         # perception in its own process, unless the relations stage needs the feature map that stays on the GPU
-        mode = "one_by_one" if a.one_by_one else "threads" if relations is not None else "process"
+        mode = "one_by_one" if a.one_by_one else "threads" if relations is not None and not background else "process"
         if "structure" in stages or "mapping" in stages:        # the map is made of the structure stage's surfaces
             from sgn.structure import Structure, load_config as load_structure
             structure = Structure(load_structure(cfg.get("structure_config")), getattr(seq, "up", (0, 0, 1)))
         if "mapping" in stages:
             from sgn.mapping import SceneMapper, load_config as load_mapping
             mapping = SceneMapper(load_mapping(cfg.get("mapping_config")), structure)
-        if relations is not None:
+        bg = None
+        if background:
+            from sgn.scene_graph.background import Background
+            ncfg = rcfg = None
+            if "naming" in stages:
+                from sgn.naming.config import load_config as load_naming
+                ncfg = load_naming(cfg.get("naming_config"), device=device)
+            if relations is not None:
+                if structure is None:
+                    raise SystemExit("relations in the background need the structure stage")
+                from sgn.relations.stage import load_config as load_relations
+                rcfg = load_relations(cfg.get("relations_config"), device=device)
+            background = {**background, **({"device": a.background_device} if a.background_device else {})}
+            if ncfg is not None or rcfg is not None:
+                bg = Background(ncfg, rcfg, dino=pcfg.features.dino, **background)
+                relations = bg.relations
+        elif relations is not None:
             from sgn.relations.stage import RelationStage, load_config as load_relations
             relations = RelationStage(load_relations(cfg.get("relations_config"), device=device), structure)
         room = None
         if structure is not None and mode == "process":
             from sgn.mapping.room_process import RoomProcess
-            room = RoomProcess(structure, mapping)
+            room = RoomProcess(structure, mapping, None if bg is None else bg.surfaces)
 
         ready = partial(prepare, cfg=tcfg)
 
@@ -152,13 +170,14 @@ def main():
 
         def after(ids, trk):
             rec, lab = info["records"].popleft()
+            share = bg.step(rec, ids, trk.mem, lab) if bg is not None else False
             if room is not None:
-                room.tracks(ids, trk.mem)
+                room.tracks(ids, trk.mem, share)
             elif structure is not None:
                 structure.step(rec)
             if mapping is not None and room is None:
                 mapping.step(rec.frame.K, rec.frame.c2w, rec.masks, ids, trk.mem)
-            if relations is not None:
+            if relations is not None and bg is None:
                 relations.step(rec, ids, trk.mem, rec.depth)
             if naming is not None:
                 naming.step(rec, ids, trk.mem, lab)
@@ -169,6 +188,8 @@ def main():
         pred, trk = track_sequence(frames_in(), tcfg, after_step=after)
         if room is not None:
             structure, mapping = room.finish()
+        if bg is not None:
+            bg.finish(trk.mem, structure)
         gt, det_frame, frames, labels, events = info["gt"], info["det_frame"], info["frames"], info["labels"], seq.events
         name = a.source
         if writer is not None:
@@ -203,11 +224,13 @@ def main():
     names = {t: c.most_common(1)[0][0] for t, c in votes.items()}   # the detector's class names
     classes = dict(names)
     hits = {t: sum(c.values()) for t, c in votes.items()}
-    if naming is not None:
-        given = naming.finish(mem.resolve)
-        save_json(out / "names.json", {"names": {str(t): v for t, v in given.items()}, **naming.timing()})
+    if background and bg is not None:
+        summary.update(bg.timing())
+    if naming is not None or (background and bg is not None and bg.ncfg is not None):
+        given = naming.finish(mem.resolve) if naming is not None else bg.names
+        save_json(out / "names.json", {"names": {str(t): v for t, v in given.items()}, **(naming or bg).timing()})
         names.update({t: v["name"] for t, v in given.items() if v["name"]})
-        summary.update(naming.timing())
+        summary.update((naming or bg).timing())
     if mapping is not None:
         summary.update(mapping.save(out))
     if structure is not None:

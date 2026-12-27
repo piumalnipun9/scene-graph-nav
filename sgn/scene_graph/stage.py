@@ -95,8 +95,9 @@ class SceneGraphStage:
 
     # ------------------------------------------------------------------------------------------------ the graph
     def graph(self, mem, relations=None, names: dict | None = None, labels: dict | None = None,
-              hits: dict | None = None, frames=None) -> SceneGraph:
-        """names, labels, hits: {track id: ...}, ids after merges; frames: source frame number of each processed frame."""
+              hits: dict | None = None, frames=None, log: bool = True) -> SceneGraph:
+        """names, labels, hits: {track id: ...}, ids after merges; frames: source frame number of each processed frame.
+        log: also list what changed; without it the graph is made several times faster."""
         names, labels = names or {}, labels or {}
         src = (lambda f: int(frames[f])) if frames is not None else int
         g = SceneGraph()
@@ -119,7 +120,8 @@ class SceneGraphStage:
                 g.edges += self._under({n.tid: n.V for n in mem.nodes if n.tid in present}, g, relations)
             for e in g.edges:
                 self._structure(g, relations, e.object)
-        self._log(g, mem, relations, stays, src)
+        if log:
+            self._log(g, mem, relations, stays, src)
         return g
 
     @staticmethod
@@ -150,23 +152,27 @@ class SceneGraphStage:
         """For objects without a support: the floor or the object whose surface is right under most of their lowest points."""
         c, out = self.cfg, []
         floor = relations.floor_z if relations.structure_name(FLOOR) else None
+        shapes = {t: np.asarray(v, float) for t, v in shapes.items()}
+        box = {t: (v.min(0), v.max(0)) for t, v in shapes.items()}
         for t in sorted(shapes):
             if g.support(t) is not None:
                 continue
-            v = np.asarray(shapes[t], float)
+            v = shapes[t]
             z = np.percentile(v[:, 2], 2)
             low = v[v[:, 2] <= z + max(0.03, 0.15 * np.ptp(v[:, 2]))]
+            a, b = low.min(0), low.max(0)
             best = (c.contact_share, None)
             if floor is not None and abs(z - floor) <= c.contact_m:
                 best = (1.0, FLOOR)
             for o, w in shapes.items():
-                if o == t or self._rests_on(g, o, t, out):
-                    continue
-                w = np.asarray(w, float)
-                w = w[np.abs(w[:, 2] - z) <= c.contact_m]
-                if not len(w):
-                    continue
                 cell = 1.5 * max(float(self.vox[o].s), 0.03)               # its shape has one point per voxel
+                lo, hi = box[o]
+                if o == t or lo[2] > z + c.contact_m or hi[2] < z - c.contact_m or \
+                        (lo[:2] > b[:2] + cell).any() or (hi[:2] < a[:2] - cell).any():     # nowhere near
+                    continue
+                w = w[np.abs(w[:, 2] - z) <= c.contact_m]
+                if not len(w) or self._rests_on(g, o, t, out):
+                    continue
                 d = np.linalg.norm(low[:, None, :2] - w[None, :, :2], axis=-1).min(1)
                 share = float((d <= cell).mean())
                 if share > best[0] or (share == best[0] and best[1] is None):

@@ -29,7 +29,33 @@ g.support(book.id); g.holds(2); g.near(2)
 - **One support per object:** the surest of on / in / mounted_on, without circles. `near` is kept besides it.
 - **Geometry fallback:** an object the relation model gives no support is put on whatever lies right under it (`"by": "geometry"`).
 - **gone** means that its place was seen empty and it was not found elsewhere. It may have been taken away or moved out of sight.
-- **Live use:** `SceneGraphStage.graph(...)` can be called after any frame; watching a frame costs about 1.4 ms.
+- **Live use:** `SceneGraphStage.graph(...)` can be called after any frame; watching a frame costs about 1.4 ms, making the graph
+  about 25 ms with 50 objects (`log=False`; 70 to 120 ms with the log of changes).
+
+## In the background
+
+With `configs/realtime.yaml` names and relations are made by a process beside tracking (`background.py`); the graph can be asked for at any
+time and has what is there so far:
+
+```python
+graph.graph(memory, bg.relations, {t: v["name"] for t, v in bg.names.items()}, log=False)
+```
+A new object is a node at once, with the detector's class name until SmolDAM's comes. When an object moves, its old relations
+stop counting at once; until it is scored at its new place, only the geometry fallback can place it.
+
+Far fewer frames are scored. The same four episodes as below, ground-truth masks:
+
+| | ep001 | ep002 | ep004 | ep005 |
+|---|---|---|---|---|
+| frames scored, every frame / background | 143 / 22 | 143 / 19 | 143 / 28 | 143 / 26 |
+| support edges F1, every frame | 0.912 | 0.926 | 0.943 | 0.980 |
+| support edges F1, background | 0.912 | 0.963 | 0.943 | 0.980 |
+| without the geometry fallback, every frame | 0.816 | 0.840 | 0.902 | 0.894 |
+| without the geometry fallback, background | 0.792 | 0.833 | 0.809 | 0.870 |
+
+The model alone is a little worse with fewer frames; the fallback makes up for it. About a quarter of the names differ from those
+made at the end of a run (another view: "beige cabinet" / "beige chest of drawers"); which are better was not judged. Which frames
+are scored depends on timing, so runs differ slightly.
 
 Settings: `configs/scene_graph.yaml`.
 

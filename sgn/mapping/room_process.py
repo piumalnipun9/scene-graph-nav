@@ -17,12 +17,13 @@ import queue
 import threading
 from types import SimpleNamespace
 
+from ..structure.snapshot import Surfaces
 from ..structure.structure import DS
 
 WAITING = 2                         # frames handed over and not finished
 
 
-def _child(conn, structure, mapper) -> None:
+def _child(conn, structure, mapper, share) -> None:
     last, failed = None, None
     conn.send(None)                                     # up and running
     while True:
@@ -37,9 +38,12 @@ def _child(conn, structure, mapper) -> None:
                 depth, K, c2w, last = x
                 covered = None if last is None else last.any(0)
                 structure.frame(depth, K, c2w, None if covered is None else covered.repeat(DS, 0).repeat(DS, 1))
-            elif what == "tracks" and mapper is not None:
-                ids, nodes, K, c2w = x
-                mapper.step(K, c2w, last, ids, SimpleNamespace(nodes=nodes, resolve=lambda i: i))
+            elif what == "tracks":
+                ids, nodes, K, c2w, shared = x
+                if shared is not None:
+                    share.send(Surfaces.of(structure, shared))
+                if mapper is not None:
+                    mapper.step(K, c2w, last, ids, SimpleNamespace(nodes=nodes, resolve=lambda i: i))
         except Exception as e:
             import traceback
             failed = f"room process: {e!r}\n{traceback.format_exc()}"
@@ -56,10 +60,11 @@ def _child(conn, structure, mapper) -> None:
 
 
 class RoomProcess:
-    def __init__(self, structure, mapper=None):
+    def __init__(self, structure, mapper=None, share=None):
+        """share: a pipe's end where the walls of some frames go (scene_graph/background.py)."""
         ctx = mp.get_context("spawn")
         self.conn, there = ctx.Pipe()
-        self.p = ctx.Process(target=_child, args=(there, structure, mapper), daemon=True)
+        self.p = ctx.Process(target=_child, args=(there, structure, mapper, share), daemon=True)
         self.p.start()
         there.close()
         self._answer()                                  # it takes seconds to start: not while frames come in
@@ -94,11 +99,12 @@ class RoomProcess:
         # both stages look at the masks at every DS-th pixel only
         masks = m[:, DS // 2::DS, DS // 2::DS].copy() if m is not None and len(m) else None
         self._put("frame", (record.depth, f.K, f.c2w, masks))
-        self.cam = f.K, f.c2w
+        self.cam, self.index = (f.K, f.c2w), f.index
 
-    def tracks(self, ids, mem) -> None:
+    def tracks(self, ids, mem, share: bool = False) -> None:
+        """share: send this frame's walls to the pipe given at the start."""
         nodes = [SimpleNamespace(tid=n.tid, state=n.state, hits=n.hits, V=n.V, vox=n.vox) for n in mem.nodes]
-        self._put("tracks", ([mem.resolve(int(i)) for i in ids], nodes, *self.cam))
+        self._put("tracks", ([mem.resolve(int(i)) for i in ids], nodes, *self.cam, self.index if share else None))
         self.open += 1
 
     def _wait(self) -> None:

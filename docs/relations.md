@@ -41,7 +41,7 @@ object of an edge.
 |---|---|
 | `head` | the RelateAnything3D head (stage 2, with 3D cues). `scripts/download_models.sh` fetches it from [Hugging Face](https://huggingface.co/piumalnipun/RelateAnything3D). |
 | `structure` | add floor / ceiling / wall regions from depth |
-| `every` | score every n-th processed frame |
+| `every` | score every n-th processed frame (not used in the background, see [scene_graph.md](scene_graph.md#in-the-background)) |
 | `min_hits` | leave short-lived tracks out of the graph |
 | `thresholds` | per-relation score thresholds; empty means the ones chosen on 3RScan validation scans (on 0.77, in 0.85, mounted_on 0.96, near 0.93) |
 
