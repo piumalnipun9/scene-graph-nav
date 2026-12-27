@@ -9,7 +9,8 @@ Stages (`configs/pipeline.yaml -> stages`):
 |---|---|---|
 | perception: object masks, DINOv3 / SigLIP embeddings, 3D lifting | `sgn/perception` | done |
 | 3D tracking: persistent identities, moved / removed objects | `sgn/tracking` | done |
-| room map: 5 cm occupied / free / unknown grid, and its 2D map | `sgn/mapping` | done |
+| room boundary: floor, ceiling and walls as flat surfaces with openings | `sgn/structure` | done |
+| room map: 2D floor map from those surfaces and the adaptive voxels | `sgn/mapping` | done |
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
 | object names (SmolDAM, from each track's best view) | `sgn/naming` | working; accuracy not evaluated here yet |
 | scene graph: objects, relations that hold now, change log | `sgn/scene_graph` | done; misses small moves |
@@ -17,7 +18,7 @@ Stages (`configs/pipeline.yaml -> stages`):
 | live robot: ROS 2 bridge, Isaac Sim Go2 | `sgn/live`, `ros2` | driving works with a finished map; live mapping later |
 
 Each stage uses only the shared types in `sgn/core` (`Frame`, `Detection`, camera helpers), never another
-stage's internals; navigation takes the finished map (`sgn.mapping.RoomMap`).
+stage's internals; navigation takes the finished map (`sgn.mapping.SceneMap`).
 
 ## Results (tracking)
 
@@ -91,8 +92,8 @@ python -m tests.regression.test_reproduction all                        # same i
 Outputs: `tracks.npz` (track id per detection), `memory_events.json` (confirmed / dormant / revived / merged /
 deleted), `summary.json` (counts, timing, identity metrics when there is ground truth), `relations.json` (on / in /
 near / mounted_on edges between tracks; relations stage, see `docs/relations.md`), `names.json` (a phrase per track, its
-confidence and the frame it was named from; naming stage), `room_grid.npz` and `room_map.png` (the room's voxel grid and 2D
-map; mapping stage, see `docs/mapping.md`), `structure.json` / `.ply` / `.png` (floor, ceiling and walls as flat surfaces with doors, mesh,
+confidence and the frame it was named from; naming stage), `room_map.npz` / `.png` (the 2D floor map and what stands on
+it; mapping stage, see `docs/mapping.md`), `structure.json` / `.ply` / `.png` (floor, ceiling and walls as flat surfaces with doors, mesh,
 floor plan; structure stage, see `docs/structure.md`), `scene_graph.json` / `.txt` / `.png` (the graph; `docs/scene_graph.md`).
 
 Speed: with all stages about 1.4 frames per second on one 16 GB GPU (150 frames of an Infinigen living room,
@@ -111,7 +112,7 @@ for frame, detections in stream:          # sgn.core.structures.Frame / Detectio
 
 ```
 main.py                     full pipeline (stages from configs/pipeline.yaml)
-configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, mapping.yaml, scene_graph.yaml, navigation.yaml
+configs/                    pipeline.yaml, perception.yaml, tracking.yaml, relations.yaml, naming.yaml, structure.yaml, mapping.yaml, scene_graph.yaml, navigation.yaml
 sgn/
   core/                     structures.py (Frame, Detection), camera.py, registry.py
   data/                     base.py (interface, open_sequence), infinigen.py, replica.py, rscan.py, video.py, cache.py
@@ -123,15 +124,15 @@ sgn/
   structure/                structure.py, surface.py: floor, ceiling and walls as flat surfaces with openings; mesh export
   relations/                stage.py (pipeline stage), infer.py, model.py, geometry3d.py, graph.py
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
-  mapping/                  stage.py (pipeline stage), room_grid.py (3D), grid2d.py, room_map.py (for planners)
+  mapping/                  scene_map.py: SceneMapper (pipeline stage), SceneMap (for planners); grid2d.py
   navigation/               plan.py (command line), planner.py, astar.py, follow.py (walks a path)
   live/                     client.py (Robot), go_to.py (command line), protocol.py
   scene_graph/              stage.py (pipeline stage), graph.py (the graph and its questions), show.py (command line), draw.py
   utils/                    io.py, timing.py
 eval/
   metrics/tracking.py       IDF1, switches, moved_kept, decision accuracies
-  benchmarks/               tracking.py (8-sequence suite), mapping.py (room grid), navigation.py (paths), scene_graph.py
-  baselines/                original_pipeline.py (BoT-SORT + fusion + monitor), compare.py
+  benchmarks/               tracking.py (8-sequence suite), structure.py (walls), maps.py (map and paths), detector.py, scene_graph.py
+  baselines/                original_pipeline.py (BoT-SORT + fusion + monitor), compare.py, voxel_grid.py (the 5 cm grid used before)
 ros2/                       sgn_bridge.py (runs on the ROS side), fake_robot.py (for checks)
 scripts/                    build_cache.py, download_models.sh, sim.sh (Isaac Sim)
 tests/                      unit/ (no data, no GPU), regression/ (reproduction, extraction), ros2/ (bridge)

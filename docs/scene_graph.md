@@ -22,7 +22,7 @@ g.support(book.id); g.holds(2); g.near(2)
 | `scene_graph.txt` | the same as an indented tree, with what is gone and what changed |
 | `scene_graph.png` | from above, on the room map |
 
-- **Ids** are the tracker's, also used by `room_grid.npz` and `sgn.live.go_to`. Floor, ceiling and walls start at 1 000 000.
+- **Ids** are the tracker's, also used by `room_map.npz` and `sgn.live.go_to`. Floor, ceiling and walls start at 1 000 000.
 - **Places.** For each object the stage keeps where it was and when. A relation counts only if it was seen while both objects were
   where they are now: a book carried from the cabinet to the desk is no longer "on cabinet", however often it was seen
   there. What held before goes into the log (`moved`, with `from` and `to`). `relations.json` still pools all frames.

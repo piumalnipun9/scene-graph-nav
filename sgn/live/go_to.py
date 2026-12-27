@@ -16,7 +16,7 @@ from pathlib import Path as File
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
-from ..mapping.room_map import RoomMap
+from ..mapping import SceneMap
 from ..navigation.config import load_config
 from ..navigation.follow import DONE, STUCK, Follower, FollowConfig, wrap
 from ..navigation.plan import draw, find_track
@@ -81,7 +81,7 @@ def main():
     run = File(a.run)
     out = File(a.out or run)
     out.mkdir(parents=True, exist_ok=True)
-    room = RoomMap.load(run / "room_grid.npz")
+    room = SceneMap.load(run / "room_map.npz")
     names = {}
     if (run / "names.json").exists():
         names = {int(t): v["name"] for t, v in json.load(open(run / "names.json"))["names"].items()}

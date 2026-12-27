@@ -16,7 +16,7 @@ def draw(g, room_file=None, width: int = 1100):
     R, room = np.eye(3), None
     if room_file is not None and Path(room_file).exists():
         z = np.load(room_file)
-        R, room = z["R"], (z["state2d"], z["origin2d"], float(z["voxel_m"]))
+        R, room = z["R"], (z["state2d"], z["origin2d"], float(z["resolution"]))
     at = {n.id: (R @ np.array(n.center))[:2] for n in obj}
     half = {n.id: np.maximum(np.abs(R) @ np.array(n.size) / 2, 0.03)[:2] for n in obj}
     if room is not None:

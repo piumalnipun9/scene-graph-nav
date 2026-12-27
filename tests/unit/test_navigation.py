@@ -1,7 +1,7 @@
 """Planner on small made-up maps (5 cm cells, floor at z = 0)."""
 import numpy as np
 
-from sgn.mapping import FREE, OCCUPIED, UNKNOWN, Grid2D, RoomMap
+from sgn.mapping import FREE, OCCUPIED, UNKNOWN, Grid2D, SceneMap
 from sgn.navigation import NavigationConfig, NoPath, Planner
 from sgn.navigation.astar import astar
 from sgn.navigation.plan import find_track
@@ -22,7 +22,8 @@ def _room(boxes, n=100, unknown=()):
     for x0, x1, y0, y1 in unknown:
         st[x0:x1, y0:y1] = UNKNOWN
     g = Grid2D(st, owner[:, :, 2:].max(2).astype(np.int32), np.zeros(2), S, 0.025, np.eye(3))
-    return RoomMap(g, score, owner, np.zeros(3, int), np.array([1.0, 1.0, 0.5]))
+    c = np.argwhere(score > 0)
+    return SceneMap(g, (c + 0.5) * S, np.full(len(c), S), owner[tuple(c.T)].astype(int), np.array([1.0, 1.0, 0.5]))
 
 
 def _clear(room, path, radius):
@@ -106,7 +107,7 @@ def test_map_file_round_trip(tmp=None):
     room = _room([(70, 78, 20, 28, 1, 12, 7)])
     with tempfile.TemporaryDirectory() as d:
         room.save(d + "/m.npz")
-        b = RoomMap.load(d + "/m.npz")
+        b = SceneMap.load(d + "/m.npz")
     a, b = (Planner(r).to_object(r.camera, 7) for r in (room, b))
     assert np.allclose(a.waypoints, b.waypoints)
 

@@ -48,6 +48,7 @@ class Structure:
         self.walls: dict[int, Surface] = {}             # all pieces; .solid ones count
         self.alias: dict[int, int] = {}
         self.regions: dict[int, np.ndarray] = {}        # last frame: {id: mask at 1/DS resolution}
+        self.view = None                                # last frame: levelled points, valid, depth (1/DS), camera pose
         self.fi, self.next = 0, WALL0
         self.ms: list[float] = []
 
@@ -83,6 +84,7 @@ class Structure:
         N, ok = normals(P, valid, T[:3, 3])
         z = depth[DS // 2::DS, DS // 2::DS]
         ok &= z < c.max_range_m
+        self.view = (P, valid, z, T)
         self._heights(P, N, ok)
         if covered is not None:
             ok &= ~covered[DS // 2::DS, DS // 2::DS][:ok.shape[0], :ok.shape[1]]

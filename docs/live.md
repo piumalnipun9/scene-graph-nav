@@ -49,6 +49,9 @@ Measured in `room_2` with a map made beforehand (ground-truth masks and poses), 
 
 A tilt of 31 degrees is a stumble: ten walks do not show that the robot never falls.
 
+These ten walks used the voxel grid sgn had before. On the present map (`docs/mapping.md`, YOLOE masks, before its last two small
+changes) six more walks, 15 m in all, arrived without a fall: at most 0.29 m off the path, 0.35 m from a mapped obstacle, tilt 27 degrees.
+
 Not there yet: mapping from the live camera, replanning on the way (a thing put in the path is not noticed), odometry that drifts.
 
 ## Checks

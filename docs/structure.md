@@ -47,4 +47,4 @@ With YOLOE masks, classifier trained without the room tested: 58 -> 51 objects (
 **Known limits.** Open doors become short slanted walls. Fronts of tall cabinets the detector missed can count as walls. Two
 nearly coincident pieces can remain where a frame or skirting stands out. Only flat, vertical walls: curved ones, stairs and
 round pillars are not modelled. Not tested with drifting poses; on real sensor depth only one 3RScan capture was run (one
-wall found, nothing to score it against). The room grid (`docs/mapping.md`) does not use the surfaces yet.
+wall found, nothing to score it against). The floor map (`docs/mapping.md`) is built on them.

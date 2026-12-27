@@ -5,8 +5,8 @@ device: cuda
 stages:                       # run in this order
   - perception
   - tracking
-  - structure                 # needs perception (depth); floor, ceiling and walls as flat surfaces, used by relations
-  - mapping                   # needs perception (depth); the 5 cm room grid and its 2D map
+  - structure                 # needs perception (depth); floor, ceiling and walls as flat surfaces, used by mapping and relations
+  - mapping                   # needs structure; the 2D floor map for planning, and what stands on it
   - relations                 # needs perception (not a detection cache); remove to track only
   - naming                    # needs perception (images); SmolDAM names each track from its best view
   - scene_graph               # objects, relations that hold now, log of changes; uses whichever stages above run

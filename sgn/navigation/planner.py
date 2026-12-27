@@ -1,4 +1,4 @@
-"""Paths on the room map (sgn/mapping RoomMap): to a point, or to a free spot beside a tracked object.
+"""Paths on the room map (sgn/mapping SceneMap): to a point, or to a free spot beside a tracked object.
 
 Free space is the 2D map's free cells further than the robot's radius from every obstacle. Unknown cells are not
 entered (through_unknown changes that). Beside an object: the closest reachable spots from which nothing taller stands
@@ -36,7 +36,7 @@ class Path:
 
 class Planner:
     def __init__(self, room, cfg: NavigationConfig | None = None):
-        """room: sgn.mapping.RoomMap (grid: the 2D map; score / owner: the 3D one)."""
+        """room: sgn.mapping.SceneMap: .grid (the 2D map), .object_cells(track), .blocked(height, track)."""
         self.room, self.cfg = room, cfg or NavigationConfig()
         c, m = self.cfg, room.grid
         self.m, self.s = m, m.resolution
@@ -77,13 +77,13 @@ class Planner:
     def _sees(self, cells: np.ndarray, tid: int, obj: np.ndarray) -> np.ndarray:
         """obj [n, 3]: the object's cells. For each floor cell: is the horizontal line to the object's nearest cell, at
         that cell's height, clear of other things?"""
-        score, owner = self.room.score, self.room.owner
         near = obj[((cells[:, None, :] - obj[None, :, :2]) ** 2).sum(-1).argmin(1)]
         out = np.ones(len(cells), bool)
+        wall = {k: self.room.blocked(k, tid) for k in np.unique(near[:, 2]).tolist()}
         for n, (c, o) in enumerate(zip(cells, near)):
             line = line_cells(c, o[:2])
             line = line[np.abs(line - o[:2]).max(1) > 1]        # the cells touching the object may be what it hangs on
-            out[n] = not ((score[line[:, 0], line[:, 1], o[2]] > 0) & (owner[line[:, 0], line[:, 1], o[2]] != tid)).any()
+            out[n] = not wall[int(o[2])][line[:, 0], line[:, 1]].any()
         return out
 
     # ------------------------------------------------------------------------------------------------------ plans

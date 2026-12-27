@@ -1,4 +1,4 @@
-"""One dense voxel grid of the room, built from depth alone, so an obstacle is there whether or not it was detected.
+"""The map sgn used before (kept to compare with: eval/benchmarks/maps.py). One dense voxel grid of the room, built from depth alone, so an obstacle is there whether or not it was detected.
 
 Each cell has a score (> 0 occupied, < 0 free, 0 unknown) and an owner: the track id of the object whose mask most of
 its points fell in, or -1. Per frame, cells with a depth point in them gain `hit`; cells in front of the measured
@@ -9,29 +9,33 @@ Memory: 3 bytes per cell (int8 score, int16 owner); 8 x 8 x 3 m at 5 cm is 4.6 M
 """
 from __future__ import annotations
 
+import time
+from dataclasses import dataclass
+
 import numpy as np
 import torch
 import torch.nn.functional as F
+from scipy.ndimage import label
 
-from .config import MappingConfig
-from .grid2d import FREE, OCCUPIED, UNKNOWN, Grid2D
+from sgn.mapping import FREE, OCCUPIED, UNKNOWN, Grid2D, MappingConfig
+from sgn.structure.structure import level_rotation
 
 GROW = 16                                   # the grid grows in steps of this many cells
 MAX_OWNER = 32767
 
 
-def level_rotation(up) -> np.ndarray:
-    """The smallest rotation taking the unit vector `up` to +z."""
-    a = np.asarray(up, float) / np.linalg.norm(up)
-    v, c = np.cross(a, [0, 0, 1.0]), a[2]
-    if c < -0.999999:
-        return np.diag([1.0, -1.0, -1.0])
-    S = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
-    return np.eye(3) + S + S @ S / (1 + c)
+@dataclass
+class GridConfig(MappingConfig):
+    hit: int = 3                    # score added to a cell with a depth point in it ...
+    miss: int = 2                   # ... and taken from a cell the camera sees through
+    footprint: float = 0.5          # share of a cell's width in the image that must be clear before it is lowered
+    score_min: int = -4             # limits of the score: how fast a cell can change its mind
+    score_max: int = 10
+    device: str = "cuda"
 
 
 class RoomGrid:
-    def __init__(self, cfg: MappingConfig, up=(0, 0, 1)):
+    def __init__(self, cfg: GridConfig, up=(0, 0, 1)):
         self.cfg, self.s = cfg, cfg.voxel_m
         self.dev = torch.device(cfg.device)
         self.R = level_rotation(up)
@@ -236,3 +240,63 @@ class RoomGrid:
         state[obstacle] = OCCUPIED
         own = torch.where(occ, self.owner[:, :, band], torch.full_like(self.owner[:, :, band], -1)).amax(2)
         return Grid2D(state.cpu().numpy(), own.int().cpu().numpy(), self.lo[:2] * s, s, fz, self.R)
+
+
+@dataclass
+class RoomMap:
+    grid: Grid2D                    # the 2D map; its cell [ix, iy] is the column [ix, iy, :] of the 3D one
+    score: np.ndarray               # [nx, ny, nz] int8: > 0 occupied, < 0 free, 0 unknown
+    owner: np.ndarray               # [nx, ny, nz] int16: track id, -1 = none
+    lo: np.ndarray                  # [3] integer coordinates of cell [0, 0, 0]; its corner is lo * resolution (levelled)
+    camera: np.ndarray              # [3] world: where the camera was last
+
+    @classmethod
+    def of(cls, g) -> "RoomMap":
+        """g: RoomGrid. Raises ValueError while there is no floor in the map."""
+        return cls(g.flatten(), g.score.cpu().numpy(), g.owner.cpu().numpy(), g.lo.copy(), g.camera)
+
+    def object_cells(self, tid: int) -> np.ndarray:
+        """[n, 3] occupied cells of a track above the floor (the floor cells it stands on can carry its id), without the
+        specks its masks left on other things: connected pieces under a fifth of the largest one."""
+        piece, n = label((self.owner == tid) & (self.score > 0), np.ones((3, 3, 3)))
+        size = np.bincount(piece.ravel(), minlength=n + 1)
+        size[0] = 0
+        c = np.argwhere((size >= 0.2 * max(size.max(), 1))[piece])
+        z = (c[:, 2] + self.lo[2] + 0.5) * self.grid.resolution - self.grid.floor_z
+        return c[z > 1.5 * self.grid.resolution] if (z > 1.5 * self.grid.resolution).any() else c
+
+    def blocked(self, k: int, tid: int) -> np.ndarray:
+        """2D mask: what stands at height layer k, except track tid."""
+        return (self.score[:, :, k] > 0) & (self.owner[:, :, k] != tid)
+
+
+class GridStage:
+    """The grid follows the tracker: cells of merged, deleted and moved objects."""
+
+    def __init__(self, cfg: GridConfig, up=(0, 0, 1)):
+        self.cfg, self.grid = cfg, RoomGrid(cfg, up)
+        self.vox: dict[int, object] = {}            # track id -> the voxel model it had last frame
+        self.ms: list[float] = []
+        self.n_cleared = 0
+
+    def step(self, depth, K, c2w, masks, ids, mem) -> None:
+        t = time.perf_counter()
+        self._follow(mem)
+        self.grid.integrate(depth, K, c2w, masks, [mem.resolve(int(i)) for i in ids])
+        if self.grid.dev.type == "cuda":
+            torch.cuda.synchronize(self.grid.dev)
+        self.ms.append(1000 * (time.perf_counter() - t))
+
+    def _follow(self, mem) -> None:
+        """Bring the owners in line with the tracker's memory: merged, deleted and moved objects."""
+        now = {n.tid: n for n in mem.nodes}
+        gone = {}
+        for t in self.vox:
+            if t not in now:
+                r = mem.resolve(t)
+                gone[t] = r if r in now else -1
+        self.grid.relabel(gone)
+        for t, n in now.items():
+            if t in self.vox and self.vox[t] is not n.vox:
+                self.n_cleared += self.grid.forget_object(t, n.V, 1.5 * max(float(n.vox.s), self.cfg.voxel_m))
+        self.vox = {t: n.vox for t, n in now.items()}

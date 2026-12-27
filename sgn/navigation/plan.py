@@ -14,7 +14,7 @@ from pathlib import Path as File
 
 import numpy as np
 
-from ..mapping.room_map import RoomMap
+from ..mapping import SceneMap
 from .config import load_config
 from .planner import NoPath, Planner
 
@@ -57,7 +57,7 @@ def main():
     ap.add_argument("--config", default="configs/navigation.yaml")
     a = ap.parse_args()
     run = File(a.run)
-    room = RoomMap.load(run / "room_grid.npz")
+    room = SceneMap.load(run / "room_map.npz")
     names = {}
     if (run / "names.json").exists():
         names = {int(t): v["name"] for t, v in json.load(open(run / "names.json"))["names"].items()}

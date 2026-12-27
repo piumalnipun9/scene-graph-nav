@@ -1,9 +1,10 @@
-# Mapping stage (sgn/mapping/stage.py): one 5 cm occupied / free / unknown grid of the whole room, for planning.
+# Mapping stage (sgn/mapping/scene_map.py): the 2D floor map for planning, from surfaces and adaptive voxels.
 
-voxel_m: 0.05
-max_range_m: 5.0            # depth beyond this adds no surfaces (the space in front of it still counts as free)
-footprint: 0.5              # a cell is seen through when this share of its width in the image is clear: higher keeps more thin
-                            # surfaces, lower removes more of what a taken-away object left behind
+voxel_m: 0.05               # cell of the 2D map, and the smallest leftover voxel
+max_range_m: 5.0            # depth beyond this is not used
+object_voxel_m: 0.10        # an object's voxels are drawn at most this wide (a large object's can be 0.4 m); what they
+                            # then miss is kept as leftovers
+leftover_cells: 512         # voxels for things no object or wall accounts for, per 1 m tile of floor
 min_height_m: 0.10          # obstacles for the robot: from this height above the floor ...
 max_height_m: 1.40          # ... to this one
-floor_z: null               # floor height in the levelled frame; null = found from the map
+floor_z: null               # floor height in the levelled frame; null = the structure stage's
