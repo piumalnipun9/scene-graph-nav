@@ -73,8 +73,10 @@ the graph as it is. In Python: `sgn.live.session.Session` (`do(text)`, `status`,
 - **Exploring** (`sgn/navigation/explore.py`): to the edges of the known floor that can be reached, long and near ones first.
 - **The floor at its feet** is not visible to the camera. Within 1.2 m of the first place it counts as free on the sides the robot has
   looked to, unless something was seen there. A low thing right beside the robot at the start would be missed.
-- **Matching** is by words, in an object's name, the detector's class, or a name it had before. "sofa" does not find a "couch".
-  `sgn/live/commands.py` knows fixed sentences only; a language model can take its place.
+- **Matching** without a language model is by words, in an object's name, the detector's class, or a name it had before: "sofa" does
+  not find a "couch", and `sgn/live/commands.py` knows fixed sentences only.
+- **A camera picture of one flat colour** stops the run with a message: Isaac Sim starts like that now and then, also with the colour
+  patch. Start the simulator again.
 
 Tried in `room_2` in Isaac Sim, tracking on one GPU, the simulator and names + relations on another one that also ran a second
 simulator. Three runs, each starting without a map; exact depth and poses:
@@ -92,8 +94,63 @@ simulator. Three runs, each starting without a map; exact depth and poses:
 - No fall. The tilt of 46 degrees was a stumble at the edge of the rug, 0.5 m from anything else.
 - `python -m eval.benchmarks.live room_2 <run>` makes these numbers.
 
-Not there yet: free language, searching at height (it stops when all the floor is known, not when every shelf was looked at),
+Not there yet: searching at height (it stops when all the floor is known, not when every shelf was looked at),
 odometry that drifts, depth noise, a simulator or robot in real time.
+
+## Free language: the scene graph and tools for a language model
+
+```bash
+bash scripts/llm.sh start 2 && bash scripts/llm.sh pull qwen3:8b            # a server of our own (Ollama) on GPU 2; about 7 GB
+python -m sgn.live.run --out outputs/live --llm qwen3:8b                    # then type
+python -m sgn.live.run --out outputs/live --llm qwen3:8b --do "find a lamp" --do "+10 what have you seen so far?"   # 10 s later
+```
+
+`sgn/live/agent.py`. With every message the model gets the graph as it is now, one line per object, nearest first:
+
+```
+id | name | detector's guess | where it is | distance from the robot | size | near
+12 | white ceiling light | lamp | mounted on ceiling | 2.1 m | 0.6x0.4x0.1 m | 14, 20
+```
+
+| tool | does |
+|---|---|
+| `go_to(object_id, name)` | walk to an object of the graph |
+| `search(what, not_ids)` | explore until such an object turns up, then walk to it |
+| `explore()`, `go_to_start()`, `stop()` | |
+
+- **It says where, never how.** Paths and speeds stay with the pilot. A call is refused, and the model asked again, if the id is not in
+  the graph, or the name does not belong to it.
+- **The answer has a fixed form** that the server enforces (kind, thought, calls, say). With ordinary tool calling, models of this size
+  said that they would go and did not, or walked off when only asked something.
+- **Several steps** ("the sofa, then come back") are done in turn; one that fails does not hold up the rest. After an "if" or "or else"
+  only the first step is taken, and the model decides again when it has ended.
+- **While searching** the model is asked once which names the thing may have (lamp: ceiling light, lampshade, ...). New objects are
+  compared with those by words, so walking does not wait for it. Asking it about each object did not work: it said yes to nearly all.
+- **Questions** are answered without stopping the robot. **"stop"** acts at once, before the model is asked.
+- Nothing leaves the machine. Without the server the fixed sentences still work.
+
+`python -m eval.benchmarks.commands --model qwen3:8b`: saved graphs, no robot. The cases are ours and few; `held` cases were not used
+to write the prompt, but two faults they showed (counting without end, a name with another object's id) were then fixed in the program:
+
+| | commands, tune | commands, held | objects in a search, held | after a step |
+|---|---|---|---|---|
+| qwen3:8b | 25 of 28 | 30 of 33 | 17 of 21 | 6 of 8 |
+
+With an early prompt qwen3.5:9b was as good on the tune cases and took twice as long; qwen3.5:4b was worse. It is weakest where the
+list says two things at once: "the sofa next to the plant", a colour that a name does not quite have.
+
+In `room_2` in Isaac Sim, two conversations of five and six commands, each starting without a map, with another user's job on the same GPU:
+
+- Right: `find a lamp` (went to a ceiling light), `what have you seen so far?` on the way, `go to the sofa and then come back to where you
+  started`, a change of mind on the way (`actually no, go to the sofa instead`), `is there anything I can sit on?`, `come back`.
+- Wrong: `walk to the table` went to something named "dark brown bed"; `what is on the table?` was answered "a dark brown floor". The
+  model can be no better than the names and relations in the graph.
+- `look for a bicycle, or else go to a vase`: first it went to the vase at once; after a fix it searched, but the time limit of 300 s
+  came before the search had ended, so the second half was seen only in the test without a robot.
+- An answer took 1 to 7 s, median about 5 (1 to 2 without tracking on the same GPU). Tracking: 5.6 camera frames per s, 0.41 s behind
+  (0.24 s in the runs above). No fall, largest tilt 23 degrees.
+- One earlier run stood still for minutes, its legs against furniture while it looked round. It now gives up a blocked turn after 5 s and turns
+  the other way; tested in the made-up flat only.
 
 ## Checks
 

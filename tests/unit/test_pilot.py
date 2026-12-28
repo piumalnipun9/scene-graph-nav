@@ -162,6 +162,28 @@ def test_stands_still_without_new_maps():
     assert p.d.held and np.abs(w.x - a).max() < 1e-3
 
 
+def test_looks_the_other_way_round_when_it_cannot_turn():
+    """Its legs are against something on the left side: it must not wait there for long, and still see the room."""
+    class Wedged(World):
+        def drive(self, forward, turn, left=0.0):
+            before, p = self.x[2], super().drive(forward, turn, left)
+            if self.x[2] > 0.8 and self.x[2] > before:
+                self.x[2] = p.yaw = before
+            return p
+    w = Wedged()
+    d = Driver(w)
+    p = Pilot(d, NavigationConfig())
+    p.set({"id": 1, "kind": "explore"})
+    n = 0
+    while not p.looked and w.t < 60:
+        d.step()
+        p.tick()
+        n += 1
+        if n % 10 == 0 and (m := w.look()) is not None:
+            p.map(m)
+    assert p.looked and w.t < 30 and w.x[2] < -1.5, (w.t, w.x)
+
+
 def test_speeds_never_jump():
     w, p = _new()
     sent, drive = [], w.drive

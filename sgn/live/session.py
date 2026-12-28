@@ -1,13 +1,16 @@
 """The whole pipeline on a robot's camera, while the robot walks: tracking, walls, map, names, relations and the pilot.
 
-    with Session("127.0.0.1:5601", "configs/realtime.yaml", background_device="cuda:1") as s:
+    with Session("127.0.0.1:5601", "configs/realtime.yaml", background_device="cuda:1", llm="qwen3:8b") as s:
         s.do("find the red mug")            # starts it and returns; a new command replaces the old one
-        s.status                            # {"command", "state", "text", "pose", ...}
+        s.busy, s.status                    # {"command", "state", "text", "pose", ...}
         s.graph()                           # the scene graph as it is now
         s.save("outputs/live")
 
 Processes: perception, walls + map, names + relations, the pilot (driving); tracking is a thread of this one. The pilot gets
 its maps straight from the map process, so the robot is driven well also when tracking is late.
+
+With a language model (llm, agent.py) a command is free text, may have several steps, and is matched by meaning; without one
+commands.py knows fixed sentences. A plain "stop" never waits for the model.
 """
 from __future__ import annotations
 
@@ -21,16 +24,27 @@ from types import SimpleNamespace
 import numpy as np
 import yaml
 
+from . import agent as A
 from .commands import EXPLORE, FIND, STOP, answer, matching, parse
+from .llm import LLM, LLMError
 from .pilot import PilotProcess
 
 CONFIRMED = 1                                   # sgn.tracking.memory
 WAIT_NAMES_S = 6.0                              # after exploring: names still on their way
+LOST = ("fell over", "lost the robot")          # sgn.live.pilot
+STEPS = 8                                       # movements that one command may lead to
+ENDED = ("idle", "arrived", "failed", "not found", "done", "stopped")
+AFTER = """[The robot reports, this is not from the user.] The user had asked: "{asked}"
+Done for it so far: {done}.
+Is a part of what the user asked for still to be done? Then answer with kind "command" and the call for that part. An "if" of the user counts now: the robot knows how it went.
+If everything was tried: kind "talk", no calls, and say in one sentence how it ended (say so if it failed), with what the user wanted to know.
+Example: asked "find a ladder, or else go to the oven", the search ended with: not found, list has 3 | black oven: {{"kind": "command", "thought": "no ladder, so the oven: 3", "calls": [{{"tool": "go_to", "object_id": 3, "name": "black oven"}}], "say": "There is no ladder, so I am going to the oven."}}"""
 
 
 class Session:
     def __init__(self, address: str, config: str = "configs/realtime.yaml", background_device: str | None = None,
-                 navigation: str = "configs/navigation.yaml", drive: bool = True, device: str = "cuda"):
+                 navigation: str = "configs/navigation.yaml", drive: bool = True, device: str = "cuda",
+                 llm: str | None = None, llm_url: str = "http://127.0.0.1:11500"):
         from ..mapping import SceneMapper, load_config as load_mapping
         from ..mapping.room_process import RoomProcess
         from ..naming.config import load_config as load_naming
@@ -43,6 +57,9 @@ class Session:
         from ..structure import Structure, load_config as load_structure
         from ..tracking import load_config as load_tracking, prepare
         from ..tracking.tracker import Tracker
+        self.agent = A.Agent(LLM(llm, llm_url)) if llm else None
+        if llm:                                                     # load it now, not at the first command
+            LLM(llm, llm_url, timeout_s=180).chat([{"role": "user", "content": "hi"}], most=1)
         cfg = yaml.safe_load(open(config))
         tcfg, pcfg = load_tracking(cfg["tracking_config"], device=device), load_perception(cfg["perception_config"])
         if cfg.get("segmentation"):
@@ -64,7 +81,11 @@ class Session:
         self.done, self.delay = deque(maxlen=100_000), deque(maxlen=100_000)
         self.command, self.find, self.goal = "", None, None         # words looked for; the pilot's goal for them
         self.state, self.text, self.events = "idle", "", []
-        self.task = threading.Lock()
+        self.task, self.talking = threading.Lock(), threading.Lock()        # talking is taken first, then task
+        self.gen, self.chain = 0, False                             # counts movements; True between two of one command
+        self.asked, self.plan, self.did = "", [], []                # the command, its next steps, those done
+        self.only, self.skip, self.judged, self.hits = None, set(), {}, set()       # for the search under way
+        self.home = self.pilot.status["pose"][:3] if drive else [0.0, 0.0, 0.0]
         self.t0 = time.monotonic()
         self.threads = [threading.Thread(target=self._guard, args=(f,), daemon=True) for f in (self._track, self._follow)]
         for t in self.threads:
@@ -112,34 +133,139 @@ class Session:
         for n in g.nodes.values():
             n.heard = heard.get(n.id, [])
             n.sure = n.kind == "structure" or n.id in sure
+            n.named = n.id in names
         return g
 
     # ------------------------------------------------------------------------------------------------ commands
     def do(self, text: str) -> str:
         """A command or a question in words -> what to tell the user."""
         c = parse(text)
+        if self.agent is not None:
+            if c.kind == STOP and self.pilot is not None:
+                with self.task:
+                    self._begin(A.STOP, {})
+                    self.plan = []
+                if len(text.split()) <= 3:
+                    self.agent.note(text, "(stopped)")
+                    return "Stopping."
+            try:
+                return self._turn(text)
+            except LLMError as e:
+                self._event("no language model", f"{e}; fixed sentences only")
         if c.kind not in (FIND, EXPLORE, STOP):
             return answer(c, self.graph(), self._here())
         if self.pilot is None:
             return "The robot is not driven in this session."
         with self.task:
-            self.command, self.find, self.goal = text, None, None
-            if c.kind == STOP:
-                self.pilot.stop()
-                self._say("idle", "stopped")
-                return "Stopping."
-            if c.kind == EXPLORE:
-                self.goal = (self.pilot.explore(), None)
-                self._say("exploring", "")
-                return "Exploring."
-            self.find = c.what
-            self._say("searching", c.what)
-        return f"Looking for {c.what}."
+            self.command, self.asked, self.plan, self.did = text, text, [], []
+            return self._begin({FIND: A.SEARCH, EXPLORE: A.EXPLORE, STOP: A.STOP}[c.kind], {"what": c.what})
+
+    def _turn(self, text: str, gen: int | None = None) -> str:
+        """Asks the model and starts what it wants. gen: this is about the end of movement gen, not from the user."""
+        with self.talking:
+            g, first = self.graph(), [True]
+
+            def start(name, args):
+                if self.pilot is None:
+                    return "the robot is not driven in this session"
+                with self.task:
+                    if gen is not None and gen != self.gen:
+                        return "dropped, there is a new command"
+                    if not first[0]:
+                        self.plan.append((name, args))
+                        return "then " + self._words(name, args, g)
+                    first[0] = False
+                    if gen is None:
+                        self.command, self.asked, self.did = text, text, []
+                    self.plan = []
+                    return self._begin(name, args, g)
+            tried = [(n, a) for n, a, _ in self.did] if gen is not None else []
+            return self.agent.turn(text, g, self._here(), self._doing(), start, tried).say
+
+    def _doing(self) -> str:
+        if self.state in ENDED or self.chain:
+            return "standing still"
+        return f"{self.state} {self.text}".strip() + f', for the command "{self.asked}"' + "".join(
+            f", then {n} {a}" for n, a in self.plan)
+
+    @staticmethod
+    def _words(name, args, g=None) -> str:
+        if name == A.GO_TO:
+            return f"going to the {g.nodes[args['object_id']].name}" if g and args["object_id"] in g.nodes else "going there"
+        return {A.SEARCH: f"looking for {args.get('what')}", A.EXPLORE: "exploring", A.START: "going back to the start",
+                A.STOP: "stopping"}[name]
+
+    def _begin(self, name: str, args: dict, g=None) -> str:
+        """Starts a movement; self.task is held."""
+        self.gen += 1
+        self.now, self.chain = (name, args), False
+        self.find, self.goal, self.only, self.skip, self.judged, self.hits = None, None, None, set(), {}, set()
+        if name == A.STOP:
+            self.pilot.stop()
+            self._say("idle", "stopped")
+        elif name == A.EXPLORE:
+            self.goal = (self.pilot.explore(), None)
+            self._say("exploring", "")
+        elif name == A.START:
+            self.goal = (self.pilot.go(point=self.home), None)
+            self._say("going", "back to the start")
+        elif name == A.GO_TO:
+            self.only, self.find = args["object_id"], g.nodes[args["object_id"]].name
+            self._say("going", f"to {self.find} [{self.only}]")
+        else:
+            self.find, self.skip = args["what"], set(args.get("not_ids") or [])
+            self._say("searching", self.find)
+        t = self._words(name, args, g)
+        return t[0].upper() + t[1:] + "."
+
+    def _finish(self, state: str, text: str, gen: int) -> None:
+        """Movement gen has ended: the next step of the command, or ask the model what is left of it."""
+        with self.task:
+            if gen != self.gen:
+                return
+            self.chain = self.agent is not None
+            self._say(state, text)
+            if not self.chain:
+                return
+            self.did.append((*self.now, f"{state}: {text}"))
+        try:
+            if len(self.did) >= STEPS:
+                self._event("says", "I stop here, this takes too many steps.")
+                return
+            if self.plan and self.pilot.status.get("state") not in LOST:     # a step that failed does not hold up the others
+                if state not in ("arrived", "done"):
+                    self._event("says", f"That did not work: {text}.")
+                g = self.graph()
+                name, args = self.plan[0]
+                if name == A.GO_TO:                     # it may have been joined with another object since
+                    args = {"object_id": int(self.tracker.mem.resolve(args["object_id"]))}
+                if A.Agent.check(g, name, args) is None:
+                    with self.task:
+                        if gen == self.gen:
+                            self.plan.pop(0)
+                            self._begin(name, args, g)
+                    return
+            done = "; ".join(f"{self._words(n, a)} ended with: {r}" for n, a, r in self.did)
+            said = self._turn(AFTER.format(asked=self.asked, done=done), gen)
+            if not said.lower().startswith("dropped"):
+                self._event("says", said)
+        except LLMError as e:
+            self._event("no language model", str(e))
+        finally:
+            if gen == self.gen:
+                self.chain = False
+
+    @property
+    def busy(self) -> bool:
+        return self.chain or self.state not in ENDED
+
+    def _event(self, state: str, text: str) -> None:
+        self.events.append((round(time.monotonic() - self.t0, 1), state, text))
 
     def _say(self, state: str, text: str) -> None:
         if (state, text) != (self.state, self.text):
             self.state, self.text = state, text
-            self.events.append((round(time.monotonic() - self.t0, 1), state, text))
+            self._event(state, text)
 
     def _named(self, n) -> bool:
         return set(self.find.split()) <= set(f"{n.name} {n.label}".lower().split())
@@ -153,28 +279,64 @@ class Session:
         return {**p, "pilot": p.get("state"), "pilot_text": p.get("text"), "command": self.command, "state": self.state, "text": self.text,
                 "frames": len(self.done), "tracks": len(self.tracker.mem.nodes)}
 
+    def _fitting(self, g, gen: int, find: str) -> list:
+        """The objects that are what is looked for, nearest first."""
+        here = self._here()
+        if self.only is not None:                               # one object was named; if it is lost, one like it will do
+            now = int(self.tracker.mem.resolve(self.only))
+            if now in g.nodes and g.nodes[now].state == "present":
+                return [g.nodes[now]]
+            with self.task:
+                if gen == self.gen:
+                    self.only = None
+                    self._say("searching", find)
+        there = [n for n in A.objects(g) if n.id not in self.skip]
+        if self.agent is None:
+            return [n for n in matching(g, find, here) if n.id not in self.skip]
+        with self.task:
+            target = None if self.goal is None else self.goal[1]
+        rows = {n.id: A.row(g, n) for n in there if n.named}
+        new = [i for i, r in rows.items() if self.judged.get(i) != r][:A.JUDGE] if target is None else []
+        if new:
+            try:
+                yes = self.agent.match(find, g, new)
+            except LLMError:
+                yes = [n.id for n in matching(g, find, here)]
+            with self.task:
+                if gen != self.gen:
+                    return []
+                self.judged.update({i: rows[i] for i in new})
+                self.hits = (self.hits - set(new)) | (set(yes) & set(new))
+        hits = {int(self.tracker.mem.resolve(i)) for i in self.hits}
+        self.waiting = len([i for i, r in rows.items() if self.judged.get(i) != r]) > 0
+        return sorted((n for i, n in g.nodes.items() if i in hits and n.state == "present"), key=lambda n: float(np.linalg.norm(np.array(n.center) - here)))
+
     def _follow(self) -> None:
-        """Turns "find X" into goals for the pilot, as names come in."""
+        """Turns what is looked for into goals for the pilot, as names come in, and sees when a movement has ended."""
         waited = None
         while not self.closing.wait(0.5):
             if self.pilot is None:
                 return
-            st = self.pilot.status
+            st, end = self.pilot.status, None
             with self.task:
+                gen, find = self.gen, self.find
                 if self.goal is None and self.find is None:
                     waited = None
                     continue
                 ended = self.goal is not None and st.get("asked") == self.goal[0] and st["goal"] is None
-                if self.find is None:                           # exploring
-                    if ended:
-                        self._say(st["state"], st["text"])
-                        self.goal = None
-                    continue
+                if self.find is None:                           # exploring, or going back
+                    if not ended:
+                        continue
+                    self.goal, end = None, (st["state"], st["text"] or self.text)
+            if end:
+                self._finish(*end, gen)
+                continue
             g = self.graph()
+            self.waiting = False
+            hit = self._fitting(g, gen, find)
             with self.task:
-                if self.find is None:
+                if gen != self.gen or self.find is None:
                     continue
-                hit = matching(g, self.find, self._here())
                 target = None if self.goal is None else self.goal[1]
                 if target is not None:
                     now = int(self.tracker.mem.resolve(target))
@@ -188,23 +350,24 @@ class Session:
                         ended = False
                     elif ended:
                         n = next(n for n in hit if n.id == now)
-                        self._say("arrived" if st["state"] == "arrived" else "failed",
-                                  f"{n.name} [{n.id}]" + ("" if self._named(n) else f", which I took for {self.find} before")
-                                  + f", {g.where(n.id)}" + (f": {st['text']}" if st["text"] else ""))
+                        end = ("arrived" if st["state"] == "arrived" else "failed",
+                               f"{n.name} [{n.id}]" + ("" if self.agent or self._named(n) else f", which I took for {self.find} before")
+                               + f", {g.where(n.id)}" + (f": {st['text']}" if st["text"] else ""))
                         self.find = self.goal = None
-                        continue
-                if target is None and hit:
+                if end is None and target is None and hit:
                     n, waited = hit[0], None
                     self.goal = (self.pilot.go(track=n.id), n.id)
                     self._say("going", f"to {n.name} [{n.id}]")
-                elif target is None and self.goal is None:
+                elif end is None and target is None and self.goal is None:
                     self.goal = (self.pilot.explore(), None)
                     self._say("searching", self.find)
-                elif target is None and ended:                  # explored all there is
+                elif end is None and target is None and ended:  # explored all there is
                     waited = waited or time.monotonic()
-                    if st["state"] != "done" or time.monotonic() - waited > WAIT_NAMES_S:
-                        self._say("not found", f"{self.find}: {st['text']}")
+                    if st["state"] != "done" or time.monotonic() - waited > WAIT_NAMES_S and not self.waiting:
+                        end = ("not found", f"{self.find}: {st['text']}")
                         self.find = self.goal = waited = None
+            if end:
+                self._finish(*end, gen)
 
     # ------------------------------------------------------------------------------------------------ the end
     def close(self) -> None:
@@ -245,6 +408,9 @@ class Session:
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
         summary = {**self.timing(), **self.bg.timing(), **self.mapping.save(out), **self.structure.save(out)}
+        if self.agent is not None and self.agent.llm.seconds:
+            t = self.agent.llm.seconds
+            summary.update(llm=self.agent.llm.model, llm_calls=len(t), llm_s_median=round(float(np.median(t)), 2), llm_s_max=round(max(t), 2))
         g = self.graph(log=True)
         g.save(out / "scene_graph.json")
         (out / "scene_graph.txt").write_text(g.text() + "\n")

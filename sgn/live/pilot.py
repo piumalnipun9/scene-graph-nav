@@ -322,15 +322,19 @@ class Pilot:
                 self.tried.append(leg["target"])
 
     def _look(self, s) -> None:
-        """Once round on the spot, in thirds."""
+        """Once round on the spot, in thirds; where it cannot turn on, the other way round."""
         if self.leg is None or s in (DONE, STUCK):
             k = 0 if self.leg is None else self.leg["k"] + 1
             if k == 3:
                 self.looked, self.leg = True, None
                 self.home = self.trail[0] = np.array(self.d.pose.p, float)
                 return
-            yaw = self.d.pose.yaw if self.leg is None else self.leg["yaw"]
-            self.leg = {"kind": "look", "k": k, "yaw": wrap(yaw + 2 * np.pi / 3)}
+            blocked = self.leg is not None and s == STUCK
+            yaw = self.d.pose.yaw if self.leg is None or blocked else self.leg["yaw"]
+            way = 1 if self.leg is None else -self.leg["way_round"] if blocked else self.leg["way_round"]
+            if blocked:
+                self.log.append((round(self.d.pose.t, 2), "stuck", "look"))
+            self.leg = {"kind": "look", "k": k, "yaw": wrap(yaw + way * 2 * np.pi / 3), "way_round": way}
             self.d.go(self.home[None, :2], self.leg["yaw"])
             self._say("looking around", "")
 

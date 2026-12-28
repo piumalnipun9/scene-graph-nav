@@ -1,0 +1,148 @@
+# What a command should lead to. Written before any model was tried on them. `tune` cases may be used to write the prompt,
+# `held` cases only to measure.
+#   do: list of calls; go_to: [ids that are right], search: [words, one of which has to be in what it looks for]
+#   say: words, one of which has to be in the answer; never: words that must not be; an answer comes without any call
+#   at: where the robot stands
+tune:
+  room_2:
+    at: [2.0, -0.2]
+    cases:
+      - {text: "find the lamp", do: [{go_to: [26]}]}
+      - {text: "go to the sofa", do: [{go_to: [16, 18, 27]}]}
+      - {text: "I'd like to see the painting", do: [{go_to: [29]}]}
+      - {text: "find the bicycle", do: [{search: [bicycle, bike]}]}
+      - {text: "where is the brown vase?", say: [bookshelf, shelf, bookcase]}
+      - {text: "what is on the table?", say: [flowerpot, "place mat", pot, leaf]}
+      - {text: "is there a television here?", say: ["not", "no", "n't"]}
+      - {text: "go to the vase and then to the door", do: [{go_to: [0, 1, 2, 8]}, {go_to: [13]}]}
+      - {text: "look for my laptop", do: [{search: [laptop]}]}
+      - {text: "stop", do: [{stop: }]}
+      - {text: "have a look around", do: [{explore: }]}
+      - {text: "take me to the mirror", do: [{go_to: [43]}]}
+      - {text: "explore the room and then go to the door", do: [{explore: }, {go_to: [13]}]}
+      - {text: "look for a phone and come back to me", do: [{search: [phone]}, {go_to_start: }]}
+      - {text: "find the piano, and if there is none go to the couch", do: [{search: [piano]}]}
+      - {text: "look for a bicycle, or else go to a vase", do: [{search: [bicycle, bike]}]}
+      - {text: "hello", say: [""]}
+      - {text: "bring me a cup of coffee", say: [""]}
+  living_room_5:
+    at: [8.0, 9.0]
+    cases:
+      - {text: "walk over to the green couch", do: [{go_to: [2]}]}
+      - {text: "find a plant", do: [{go_to: [46]}]}
+      - {text: "find something I can read", do: [{go_to: [11, 14, 39, 40, 52, 61, 65, 67]}]}
+      - {text: "go to the lamp that stands on the white table", do: [{go_to: [18, 27]}]}
+      - {text: "how many couches are there?", say: ["4", "5", "6", "7", four, five, six, seven]}
+      - {text: "find a refrigerator", do: [{search: [refrigerator, fridge]}]}
+      - {text: "what colour is the sofa next to the plant", say: [beige]}
+      - {text: "where did the hamster go", say: ["not", "n't", gone, "no longer"]}
+      - {text: "come back to where you started", do: [{go_to_start: }]}
+      - {text: "find the window, then go back to the start", do: [{go_to: [25, 26, 33, 47]}, {go_to_start: }]}
+held:
+  room_2_robot_2:
+    at: [2.5, -0.5]
+    cases:
+      - {text: "go to the lamp", do: [{go_to: [43, 45, 56, 73]}]}
+      - {text: "find the sofa", do: [{go_to: [37, 39, 42, 46, 47, 49]}]}
+      - {text: "could you find the statue for me?", do: [{go_to: [5]}]}
+      - {text: "I want to sit down, show me a seat", do: [{go_to: [37, 39, 42, 44, 46, 47, 49, 55, 68, 70, 71, 72]}]}
+      - {text: "go to the picture on the wall", do: [{go_to: [64, 50]}]}
+      - {text: "find a pair of scissors", do: [{search: [scissor]}]}
+      - {text: "search for the red mug", do: [{search: [mug]}]}
+      - {text: "what is on the display case?", say: [vase, plant, sculpture]}
+      - {text: "where is the plant?", say: ["display case", case]}
+      - {text: "have you seen a dog?", say: ["not", "no", "n't"]}
+      - {text: "how do I get out of this room? walk there", do: [{go_to: [0, 1, 15, 21]}]}
+      - {text: "first the carpet, after that the window", do: [{go_to: [36, 65, 66]}, {go_to: [58, 75, 60, 62, 51]}]}
+      - {text: "never mind, stay where you are", do: [{stop: }]}
+      - {text: "thank you, good job", say: [""]}
+  living_room_1:
+    at: [8.0, 9.0]
+    cases:
+      - {text: "go to the telly", do: [{go_to: [18]}]}
+      - {text: "find the pink book", do: [{go_to: [23]}]}
+      - {text: "go to the grey couch", do: [{go_to: [4]}]}
+      - {text: "find the lamp with the pink shade", do: [{go_to: [14]}]}
+      - {text: "what is standing on the coffee table?", say: [tv, television, monitor]}
+      - {text: "where are the cream books?", say: [drawers]}
+      - {text: "find the cat", do: [{search: [cat]}]}
+      - {text: "is the red table still there?", say: ["not", "no", "n't", gone]}
+      - {text: "go to a shelf with books in it, then to the plant, then come back", do: [{go_to: [11, 12, 19, 7, 2]}, {go_to: [28]}, {go_to_start: }]}
+      - {text: "explore the place", do: [{explore: }]}
+      - {text: "find the toaster", do: [{search: [toaster]}]}
+      - {text: "is there anything to sleep on?", say: [sofa, couch]}
+  room_2_robot_1:
+    at: [3.0, 0.5]
+    cases:
+      - {text: "find the handbag", do: [{go_to: [62]}]}
+      - {text: "go to the purse", do: [{go_to: [62]}]}
+      - {text: "find the lamp", do: [{go_to: [46, 49, 84, 88]}]}
+      - {text: "walk to the flower pot", do: [{go_to: [8, 95]}]}
+      - {text: "find the piano", do: [{search: [piano]}]}
+      - {text: "is there a bed?", say: [bed]}
+      - {text: "find a guitar and then go to the door", do: [{search: [guitar]}, {go_to: [30, 32, 91]}]}
+# which objects are what the robot looks for (Agent.match): right: all that may be given, one of them must be
+match:
+  room_2_robot_2:
+    lamp: [43, 45, 56, 73, 67]
+    sofa: [37, 39, 42, 46, 47, 49, 55, 71]
+    red mug: []
+    bicycle: []
+    statue: [5]
+    television: []
+    vase on a display case: [2, 6, 11]
+    fruit: [7]
+  living_room_1:
+    television: [18]
+    bed: [4]
+    green book: [16, 22]
+    cat: []
+    potted plant: [28]
+    laptop: []
+    wardrobe: [7, 11, 12, 2, 19]
+  room_2_robot_1:
+    purse: [62]
+    door: [30, 32, 91]
+    lamp: [46, 49, 84, 88]
+    guitar: []
+    mug: []
+    clock: []
+    painting: [35, 37, 72, 85, 87, 86]
+# written after the prompt for `match` was, before anything was run on them
+match_held:
+  room_2:
+    lamp: [26]
+    sofa: [16, 18, 27]
+    plant: [6, 15, 23]
+    mirror: [43]
+    bicycle: []
+    telephone: []
+    painting: [29, 31]
+    rug: [12, 37]
+    vase: [0, 1, 2, 8]
+    book: []
+  living_room_5:
+    sofa: [0, 2, 21, 23, 29, 36]
+    lamp: [18, 27, 35, 45, 48]
+    book: [11, 14, 39, 40, 52, 61, 65, 67]
+    houseplant: [46]
+    refrigerator: []
+    bicycle: []
+    window: [25, 26, 33, 47]
+    green box: [12, 59, 66]
+    clock: []
+    coffee table: [6, 22, 28, 54, 56]
+    guitar: []
+# a step has ended: go on with what is left, or tell the user (did: name, arguments, how it ended)
+after:
+  room_2:
+    at: [2.0, -0.2]
+    cases:
+      - {text: "go to the vase and tell me what is next to it", did: [[go_to, {object_id: 0}, "arrived: gray vase [0], on dark wooden bookshelf"]], say: [""]}
+      - {text: "find the piano", did: [[search, {what: piano}, "not found: piano: nothing left to explore"]], say: ["not", "no", "n't"]}
+      - {text: "find the piano, and if there is none go to the couch", did: [[search, {what: piano}, "not found: piano: nothing left to explore"]], do: [{go_to: [16, 18, 27]}]}
+      - {text: "find the painting", did: [[go_to, {object_id: 29}, "arrived: monochromatic painting [29], mounted on wall"]], say: [painting]}
+      - {text: "explore the room", did: [[explore, {}, "done: nothing left to explore"]], say: [""]}
+      - {text: "go to the table", did: [[go_to, {object_id: 17}, "failed: wooden table [17], on floor: stuck"]], say: ["not", "n't", stuck, unable, fail]}
+      - {text: "find a clock, and if you find one come back", did: [[search, {what: clock}, "not found: clock: nothing left to explore"]], say: ["not", "no", "n't"]}
+      - {text: "find a clock, and if you find one come back", did: [[search, {what: clock}, "arrived: round clock [50], on wall"]], do: [{go_to_start: }]}

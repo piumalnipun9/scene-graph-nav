@@ -34,6 +34,7 @@ class FollowConfig:
     align_rad: float = 0.25         # start driving when the heading is this close ...
     realign_rad: float = 0.6        # ... stop and turn when it is further off than this
     stuck_s: float = 15.0           # give up after this long (robot's clock) without getting closer
+    turn_stuck_s: float = 5.0       # the same for the last turn on the spot: something is in the way of its legs
 
 
 class Follower:
@@ -62,10 +63,10 @@ class Follower:
         q = np.stack([np.interp(s, self.at, self.w[:, k]) for k in (0, 1)], 1)
         self.s = float(s[np.linalg.norm(q - p, axis=1).argmin()])
 
-    def _progress(self, what, err: float, step: float, t: float) -> bool:
+    def _progress(self, what, err: float, step: float, t: float, most: float) -> bool:
         if self._mark is None or self._mark[0] != what or err < self._mark[1] - step:
             self._mark = (what, err, t)
-        if t - self._mark[2] > self.cfg.stuck_s:
+        if t - self._mark[2] > most:
             self.state = STUCK
         return self.state != STUCK
 
@@ -100,7 +101,7 @@ class Follower:
             if abs(err) < c.face_rad:
                 self.state = DONE
                 return 0.0, 0.0, 0.0
-            if not self._progress("face", abs(err), 0.05, t):
+            if not self._progress("face", abs(err), 0.05, t, c.turn_stuck_s):
                 return 0.0, 0.0, 0.0
             v = self._back(self.w[-1] - p)
             return float(v @ ax), float(v @ side), self._turn(err)
@@ -112,7 +113,7 @@ class Follower:
         elif self.state == DRIVE and abs(err) > c.realign_rad:
             self.state = TURN
         left = self.at[-1] - self.s
-        if not self._progress("path", left + end + (abs(err) if self.state == TURN else 0.0), 0.05, t):
+        if not self._progress("path", left + end + (abs(err) if self.state == TURN else 0.0), 0.05, t, c.stuck_s):
             return 0.0, 0.0, 0.0
         v = self._back(off)
         if self.state == TURN:

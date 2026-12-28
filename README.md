@@ -14,8 +14,8 @@ Stages (`configs/pipeline.yaml -> stages`):
 | relations between objects (on, in, near, mounted_on) | `sgn/relations` | done |
 | object names (SmolDAM, from each track's best view) | `sgn/naming` | working; accuracy not evaluated here yet |
 | scene graph: objects, relations that hold now, change log | `sgn/scene_graph` | done; misses small moves |
-| navigation: A* to a spot beside an object, and walking there | `sgn/navigation` | done; no replanning on the way yet |
-| live robot: ROS 2 bridge, Isaac Sim Go2 | `sgn/live`, `ros2` | starts without a map, explores, takes commands, builds the graph as it walks (tried in one simulated room) |
+| navigation: A* to a spot beside an object, and walking there | `sgn/navigation` | done; planning again on the way: `sgn/live/pilot.py` |
+| live robot: ROS 2 bridge, Isaac Sim Go2 | `sgn/live`, `ros2` | starts without a map, explores, takes commands in free language (a local language model reads the graph and calls tools), builds the graph as it walks (tried in one simulated room) |
 
 Each stage uses only the shared types in `sgn/core` (`Frame`, `Detection`, camera helpers), never another
 stage's internals; navigation takes the finished map (`sgn.mapping.SceneMap`).
@@ -84,6 +84,7 @@ python -m sgn.scene_graph.show outputs/run --find "green book"            # wher
 python -m sgn.navigation.plan outputs/run --to "black books"              # a path in a finished run's map (docs/navigation.md)
 python -m sgn.live.go_to outputs/run --to 12 --replica room_2            # walk there, in Isaac Sim (docs/live.md)
 python -m sgn.live.run --out outputs/live --do "find the vase"           # no map needed: explore, map and walk at once
+python -m sgn.live.run --out outputs/live --llm qwen3:8b                 # talk to it: "is there a sofa? go there, then come back"
 
 python scripts/build_cache.py <sequences> --stride 3                    # perception once, for benchmarks
 python -m eval.benchmarks.tracking                                      # the 8-sequence benchmark (SGN_CACHE)
@@ -158,7 +159,7 @@ sgn/
   naming/                   stage.py (pipeline stage), namer.py (SmolDAM), views.py, text.py
   mapping/                  scene_map.py: SceneMapper (pipeline stage), SceneMap (for planners); grid2d.py; room_process.py (walls + map beside tracking)
   navigation/               plan.py (command line), planner.py, astar.py, follow.py (walks a path)
-  live/                     client.py (Robot), session.py (pipeline on a live camera), pilot.py (planning and driving), commands.py, run.py and go_to.py (command line), protocol.py
+  live/                     client.py (Robot), session.py (pipeline on a live camera), pilot.py (planning and driving), agent.py (language model with tools), llm.py, commands.py (fixed sentences), run.py and go_to.py (command line), protocol.py
   scene_graph/              stage.py (pipeline stage), graph.py (the graph and its questions), background.py (names and relations beside tracking), show.py (command line), draw.py
   utils/                    io.py, timing.py
 eval/
