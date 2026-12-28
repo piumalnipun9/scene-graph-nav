@@ -26,12 +26,13 @@ def main():
     ap.add_argument("--do", action="append", help="a command; the next one follows when it has ended, "
                     "or, if it starts with +8, 8 seconds after the one before was given")
     ap.add_argument("--limit", type=float, default=600, help="seconds for each --do command")
+    ap.add_argument("--record", help="keep the frames in this new folder (sequence recorded:<folder>)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     from .session import Session
     t = time.monotonic()
     ok = True
-    with Session(a.robot, a.config, a.background_device, llm=a.llm, llm_url=a.llm_url) as s:
+    with Session(a.robot, a.config, a.background_device, llm=a.llm, llm_url=a.llm_url, record=a.record) as s:
         while not s.done and s.error is None:
             time.sleep(0.2)
         print(f"ready after {time.monotonic() - t:.0f} s", flush=True)

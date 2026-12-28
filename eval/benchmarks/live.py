@@ -27,7 +27,7 @@ IOU = 0.15
 
 
 def boxes(seq, T, least=200):
-    P, lab = apply(T, np.asarray(seq.tree.data)), seq.vlabel
+    P, lab = apply(T, seq.mesh.xyz), seq.mesh.vlabel
     out = {}
     for i, n in seq.nodes(0).items():
         p = P[lab == i]

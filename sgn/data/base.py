@@ -17,6 +17,8 @@ Names (open_sequence):
                                it, with the metadata's moved / removed objects as change events
   video:<dir>[@<masks>]        a prepared phone video (roots.video/<dir>: rgb/, depth/, K.npy, poses.npy,
                                frames.json, masks*.npz); no ground truth
+  recorded:<dir>[@<scene>]     frames of a live session (sgn.live.run --record); with a scene, a simulated Replica room,
+                               the ground truth of that room
   live:<host>:<port>           a robot's camera, through ros2/sgn_bridge.py (sgn/live/session.py); never ends
 
 Dataset locations: configs/pipeline.yaml -> paths (set_roots), or the SGN_<NAME>_ROOT environment variables.
@@ -96,6 +98,10 @@ def open_sequence(name: str):
         from .video import VideoSequence
         v, _, m = name.split(":", 1)[1].partition("@")
         return VideoSequence(str(root("video") / v), f"masks_{m}" if m else "masks")
+    if name.startswith("recorded:"):
+        from .replica import RobotRecording
+        d, _, scene = name.split(":", 1)[1].partition("@")
+        return RobotRecording(d, scene)
     if name.startswith("live:"):
         from .live import LiveSequence
         return LiveSequence(name.split(":", 1)[1])
@@ -105,4 +111,4 @@ def open_sequence(name: str):
 
 def file_name(name: str) -> str:
     """A sequence name as a file name (cache files, saved ids)."""
-    return name.replace(":", "__").replace("+", "--")
+    return name.replace(":", "__").replace("+", "--").replace("/", "_")

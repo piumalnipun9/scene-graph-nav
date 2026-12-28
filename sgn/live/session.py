@@ -44,7 +44,8 @@ Example: asked "find a ladder, or else go to the oven", the search ended with: n
 class Session:
     def __init__(self, address: str, config: str = "configs/realtime.yaml", background_device: str | None = None,
                  navigation: str = "configs/navigation.yaml", drive: bool = True, device: str = "cuda",
-                 llm: str | None = None, llm_url: str = "http://127.0.0.1:11500"):
+                 llm: str | None = None, llm_url: str = "http://127.0.0.1:11500",
+                 record: str | None = None):
         from ..mapping import SceneMapper, load_config as load_mapping
         from ..mapping.room_process import RoomProcess
         from ..naming.config import load_config as load_naming
@@ -77,6 +78,10 @@ class Session:
         self.room = RoomProcess(self.structure, self.mapping, self.bg.surfaces, self.pilot.maps if drive else None)
         self.frames = records(SimpleNamespace(name=f"live:{address}"), 1, pcfg, device, "process", None,
                               partial(prepare, cfg=tcfg))
+        self.recorder = None
+        if record:
+            from ..data.record import Recorder
+            self.recorder = Recorder(record)
         self.lock, self.closing, self.error = threading.Lock(), threading.Event(), None     # lock: the tracker's memory
         self.done, self.delay = deque(maxlen=100_000), deque(maxlen=100_000)
         self.command, self.find, self.goal = "", None, None         # words looked for; the pilot's goal for them
@@ -108,6 +113,8 @@ class Session:
     def _track(self) -> None:
         def frames_in():
             for r in self.frames:
+                if self.recorder is not None:
+                    self.recorder.add(r.record.rgb, r.record.depth, r.record.frame.c2w, r.record.frame.K)
                 self.room.frame(r.record)
                 yield r
         for r in frames_in():
@@ -384,6 +391,8 @@ class Session:
         for t in self.threads:
             t.join(15)
         self.frames.close()
+        if self.recorder is not None:
+            self.recorder.close()
         if self.error is None:
             self.structure, self.mapping = self.room.finish()
             self.bg.finish(self.tracker.mem, self.structure)

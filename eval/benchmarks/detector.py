@@ -25,7 +25,7 @@ import numpy as np
 import yaml
 
 
-def cache(name: str, stride: int, out: str, backend: str, device: str = "cuda") -> None:
+def cache(name: str, stride: int, out: str, backend: str, as_live: bool = False, device: str = "cuda") -> None:
     from sgn.data.base import file_name, open_sequence, set_roots
     from sgn.data.cache import CacheWriter
     from sgn.perception.config import load_config
@@ -36,8 +36,9 @@ def cache(name: str, stride: int, out: str, backend: str, device: str = "cuda") 
     cfg = load_config("configs/perception.yaml")
     cfg.segmentation.backend = backend
     cfg.segmentation.params = dict(yaml.safe_load(open("configs/perception.yaml"))["segmentation"][backend])
-    cfg.segmentation.params["max_share"] = 1.0
-    cfg.features.boundary = ""
+    if not as_live:
+        cfg.segmentation.params["max_share"] = 1.0
+        cfg.features.boundary = ""
     seq = open_sequence(name)
     per, writer = Perception(cfg, seq, device), CacheWriter()
     first, sizes = yoloe.disjoint, {}
@@ -136,6 +137,7 @@ def main():
     c.add_argument("--stride", type=int, default=6)
     c.add_argument("--out", required=True)
     c.add_argument("--segmentation", default="yoloe")
+    c.add_argument("--as_live", action="store_true", help="keep the limit on mask size and the wall check, as in the pipeline")
     r = sub.add_parser("run")
     r.add_argument("caches", nargs="+")
     r.add_argument("--max_share", type=float, default=1.0)
@@ -143,7 +145,7 @@ def main():
     r.add_argument("--config", default="configs/tracking.yaml")
     a = ap.parse_args()
     if a.do == "cache":
-        return cache(a.sequence, a.stride, a.out, a.segmentation)
+        return cache(a.sequence, a.stride, a.out, a.segmentation, a.as_live)
     for p in a.caches:
         if not p.endswith((".gt.npz",)):
             print(json.dumps(run(p, a.max_share, a.config, tuple(a.drop.split(",")) if a.drop else ())), flush=True)

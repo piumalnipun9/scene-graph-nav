@@ -89,6 +89,32 @@ def test_client_and_protocol():
     assert got[-1] == {"ask": "drive", "v": [0.0, 0.0, 0.0]}            # leaving the block stops the robot
 
 
+def test_recording_gives_back_the_frames():
+    import tempfile
+    from pathlib import Path
+    from sgn.data.base import open_sequence
+    from sgn.data.record import Recorder
+    rgb = np.repeat(np.linspace(0, 255, 64, dtype=np.uint8)[None, :, None], 48, 0).repeat(3, 2)
+    depth, K = np.random.default_rng(0).uniform(0.3, 9.0, (48, 64)).astype(np.float32), np.diag([50.0, 50, 1])
+    depth[:4] = 0
+    with tempfile.TemporaryDirectory() as d:
+        r = Recorder(Path(d) / "a")
+        for i in range(3):
+            c2w = np.eye(4)
+            c2w[0, 3] = i
+            r.add(rgb, depth, c2w, K)
+        r.close()
+        s = open_sequence(f"recorded:{d}/a")
+        assert (s.n_frames, s.H, s.W) == (3, 48, 64) and s.pose(2)[0, 3] == 2 and r.error is None
+        assert np.abs(s.depth(1) - depth).max() < 2e-4 and (s.depth(1)[:4] == 0).all()
+        assert np.abs(s.rgb(1).astype(int) - rgb).max() < 12
+        try:
+            Recorder(Path(d) / "a")
+            raise AssertionError("wrote into an older recording")
+        except FileExistsError:
+            pass
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"):

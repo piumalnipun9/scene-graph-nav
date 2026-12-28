@@ -46,6 +46,26 @@ The numbers above use ground-truth masks: they measure the tracker alone. With Y
 
 Reproduce: `python -m eval.benchmarks.detector cache <sequence> --stride 6 --out <dir>`, then `... detector run <dir>/*.npz --max_share 0.4`.
 
+## Copies and pieces on the robot's camera
+
+One run in Isaac Sim (`room_2`, no map at the start, 1,090 frames), every node given to the real object that most of its masks show
+(`eval/benchmarks/copies.py`). A *copy* lies on the object's main node with at least half of its voxels, a *piece* elsewhere on the object.
+
+| `room_2` | frames | nodes | real objects with a node | copies | pieces |
+|---|---|---|---|---|---|
+| dataset's video, every 20th frame | 100 | 36 | 29 | 3 | 1 |
+| robot | 1,090 | 81 | 36 | 24 | 12 |
+
+- Checks of `same_place_merge` that fail for the 24 copies: shape 22, size 15, distance 5, seen apart 4, looks 3. The shape has to fit
+  both ways, and a fragment does not cover the whole.
+- 17 of the 24 were seen in the same frame as the main node: the detector drew two masks on one object. Merging the nodes alone would
+  not last, the next frame has two masks again.
+- Letting a smaller node merge into the one it lies on is not enough to go by: with 80 % of it on the other and looks >= 0.7 it finds 23
+  pairs of one object and 32 of different ones (bowl or wall and shelf, vase and plate).
+
+Reproduce: `python -m sgn.live.run --record <dir> ...`, `python -m eval.benchmarks.detector cache recorded:<dir>@room_2 --stride 1 --as_live
+--out <cache>`, `python -m eval.benchmarks.copies <cache>/*.npz --show 40`.
+
 ## Without SigLIP (the default since the real-time loop)
 
 SigLIP was half of the appearance score and took 120 to 250 ms a frame. DINOv3 only, 8 sequences with their own masks and 6 runs with
