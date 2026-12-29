@@ -28,7 +28,8 @@ original pipeline split over BoT-SORT, instance fusion and a change monitor. Pat
 4. Relocation pass: detections left new vs confirmed or dormant nodes whose old place is empty (A >= 0.62,
    aligned fit <= 1.5, size diff <= 1.5, each detection's 8 best-looking candidates, Hungarian).
 5. Presence check: a node that should be visible but was not matched keeps its existence if the image region where
-   it should be still looks like it (pooled DINOv3 feature cosine >= 0.5, >= 50 % of its points on the depth surface).
+   it should be still looks like it (pooled DINOv3 feature cosine >= 0.5, >= 50 % of its points on the depth surface) and the camera does not see
+   through it (at most 50 % of its points with the surface > 5 cm behind them).
 
 **Merging** (`merging.py`, end of each frame)
 - *moved objects*: an object moved out of view returns as a new track; when its old node goes dormant (or every

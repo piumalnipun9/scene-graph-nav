@@ -22,7 +22,7 @@ from __future__ import annotations
 import numpy as np
 
 from .association.cues import PairCues, node_visibility, pair_cues, unpack
-from .association.presence import mask_weight, presence, region_feature, should_be_visible
+from .association.presence import mask_weight, region_feature, should_be_visible, still_there
 from .association.relocation import relocate
 from .association.scoring import assign, score_matrix
 from .config import TrackerConfig
@@ -87,7 +87,7 @@ class Tracker:
         for j, n in enumerate(nodes):
             if n.tid in matched or n.state == DORMANT or not should_be_visible(*vis[j]):
                 continue
-            if self._still_there(n, frame):
+            if still_there(n, frame, cfg.presence):
                 n.present += 1
                 continue
             mem.miss(n, fi)
@@ -100,13 +100,6 @@ class Tracker:
             note_distinct(mem, fi, frame.shape)
             same_place_merge(mem, fi, m, cfg.score.sig_weight)
         return ids
-
-    def _still_there(self, n, frame: Frame) -> bool:
-        p = self.cfg.presence
-        if not p.enabled or frame.fmap is None:
-            return False
-        cos, on = presence(n, frame)
-        return cos >= p.cos and on >= p.on_surface
 
     def final_ids(self, ids) -> np.ndarray:
         """Rewrite ids given earlier to the identity they ended up in (merged tracks carry the older id)."""

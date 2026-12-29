@@ -1,5 +1,5 @@
 # 3D object tracking (sgn/tracking). These are the defaults of sgn/tracking/config.py, i.e. the configuration
-# without SigLIP in docs/results.md (mean IDF1 0.952, 137 switches on 8 sequences). Keys map 1:1 to the dataclasses.
+# without SigLIP in docs/results.md (mean IDF1 0.957, 140 switches on 8 sequences). Keys map 1:1 to the dataclasses.
 
 shape:                      # per-object voxel model
   max_cells: 512
@@ -39,6 +39,7 @@ presence:                   # undetected but should be visible: still there?
   enabled: true
   cos: 0.5
   on_surface: 0.5
+  behind: 0.5               # at most this share of its points may be seen through to a surface > 5 cm behind
 
 merge:                      # moved-object merges and split merges
   moved: true

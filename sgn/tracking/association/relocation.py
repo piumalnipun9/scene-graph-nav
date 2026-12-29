@@ -19,7 +19,7 @@ from ..geometry import batched, shape
 from ..memory import DORMANT, TENTATIVE, Node
 from ...core.structures import Detection, Frame
 from .cues import FIT_POINTS, PairCues
-from .presence import presence, should_be_visible
+from .presence import should_be_visible, still_there
 from .scoring import appearance
 
 
@@ -33,11 +33,7 @@ def _needed_appearance(n: Node, inview: float, visible: float, frame: Frame, cfg
         return cfg.app
     if not should_be_visible(inview, visible):
         return OUT_OF_VIEW_APP
-    if pres.enabled and frame.fmap is not None:
-        cos, on = presence(n, frame)
-        if cos >= pres.cos and on >= pres.on_surface:
-            return None                                 # still there
-    return cfg.app
+    return None if still_there(n, frame, pres) else cfg.app
 
 
 def relocate(assign: np.ndarray, c: PairCues, dets: list[Detection], nodes: list[Node], frame: Frame,

@@ -46,6 +46,26 @@ The numbers above use ground-truth masks: they measure the tracker alone. With Y
 
 Reproduce: `python -m eval.benchmarks.detector cache <sequence> --stride 6 --out <dir>`, then `... detector run <dir>/*.npz --max_share 0.4`.
 
+## Moved and removed objects: is the old place empty?
+
+A moved object gets its old id back only after the tracker has seen that its old place is empty. The presence check used to ask whether
+the object's points lie within 10 cm of the observed surface; a small object taken off a shelf still passes, the shelf is that close.
+Now an object whose points are mostly (> `presence.behind` = 50 %) seen through, to a surface more than 5 cm behind them, is not there.
+Same tracker otherwise; *kept*: most detections after the move carry the old id.
+
+| | moved objects kept, before | after | removed objects noticed, before | after |
+|---|---|---|---|---|
+| 8 simulated episodes, true masks | 18 / 43 | **21 / 43** | 8 / 17 | **12 / 17** |
+| 11 3RScan reference + rescan pairs, true masks | 21 / 31 | 22 / 31 | 7 / 18 | 7 / 18 |
+| 4 simulated episodes, YOLOE masks | 4 / 11 | 6 / 11 | 6 / 8 | 6 / 8 |
+
+- No unmoved object was lost in any of them (0 of 477 with true masks, 0 of 180 with YOLOE masks, all sequences), and no moved object took another object's id.
+- With 0.3 instead of 0.5 the counts are the same, but one moved object takes a wrong id. Chosen on these same sequences.
+- In single looks at a place in the simulated episodes, the share seen through tells "gone" from "still there" almost perfectly (area under the
+  curve > 0.99); on 3RScan it is 0.78, and the DINOv3 cosine alone 0.56 to 0.79. The full 42 x 42 feature map adds little to it.
+- What still fails in the simulated episodes (22): the shape or size check once the old place is known to be empty (8), the old place never
+  in sight again (6), the old id taken by a similar object (4), too few looks at it (3), no clear winner (1).
+
 ## Copies and pieces on the robot's camera
 
 One run in Isaac Sim (`room_2`, no map at the start, 1,090 frames), every node given to the real object that most of its masks show
@@ -77,6 +97,8 @@ YOLOE masks (objects only, `eval/benchmarks/detector.py`):
 | DINOv3, same thresholds | 0.948 | 137 | 0.39 | 0.901 |
 | **DINOv3, appearance thresholds 0.10 lower** | **0.952** | **137** | **0.42** | **0.900** |
 | DINOv3, thresholds 0.05 lower / higher | 0.951 / 0.940 | 138 / 141 | 0.39 / 0.36 | 0.900 / 0.901 |
+
+With the see-through test of the presence check (above), the default now: IDF1 0.957, 140 switches, moved kept 0.47.
 
 The thresholds were chosen on these same sequences. Most of the loss is one 3RScan rescan (0.821 to 0.783). The other tables on
 this page are from the version with SigLIP; `tests/regression/tracking_with_siglip.yaml` holds its settings.

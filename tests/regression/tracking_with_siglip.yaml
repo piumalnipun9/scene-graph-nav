@@ -39,6 +39,7 @@ presence:                   # undetected but should be visible: still there?
   enabled: true
   cos: 0.5
   on_surface: 0.5
+  behind: 1.0               # the see-behind test came later: off
 
 merge:                      # moved-object merges and split merges
   moved: true

@@ -60,6 +60,7 @@ class PresenceConfig:
     enabled: bool = True
     cos: float = 0.5                # pooled features inside its projected outline vs its reference
     on_surface: float = 0.5         # share of its visible voxels lying on the observed depth
+    behind: float = 0.5             # at most this share of them may have the observed surface > 5 cm behind; 1 = not checked
 
 
 @dataclass
