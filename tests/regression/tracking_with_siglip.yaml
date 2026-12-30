@@ -14,6 +14,7 @@ life:                       # tentative -> confirmed -> dormant
   r_miss_factor: 0.6
   r_dormant: 0.1
   bank_size: 8
+  views: 0                  # rematch came later: off
   seen_frames: 60
   move_jump_m: 0.5
   move_jump_rel: 0.75
@@ -40,6 +41,9 @@ presence:                   # undetected but should be visible: still there?
   cos: 0.5
   on_surface: 0.5
   behind: 1.0               # the see-behind test came later: off
+
+rematch:
+  enabled: false
 
 merge:                      # moved-object merges and split merges
   moved: true

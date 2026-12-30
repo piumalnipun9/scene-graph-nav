@@ -1,7 +1,7 @@
 """Every setting of the 3D tracker in one place.
 
-The defaults are the configuration evaluated on the 8 ground-truth episodes (docs/results.md): mean IDF1 0.960,
-142 identity switches. configs/tracking.yaml holds the same values; load_config() reads it. Each group below matches one stage of the tracker; see the module named in its docstring.
+The defaults are the configuration evaluated on the 8 ground-truth episodes (docs/results.md): mean IDF1 0.959,
+137 identity switches. configs/tracking.yaml holds the same values; load_config() reads it. Each group below matches one stage of the tracker; see the module named in its docstring.
 """
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ class LifecycleConfig:
     r_miss_factor: float = 0.6      # existence kept per miss (should be visible, not matched, not seen by presence check)
     r_dormant: float = 0.1          # below this: confirmed -> dormant, tentative -> deleted
     bank_size: int = 8              # appearance embeddings kept per node (DINO and SigLIP banks)
+    views: int = 32                 # different-looking views kept per node for its whole life (rematch.py); 0 = none
+    same_view: float = 0.95         # a view this alike (cosine) to a kept one is not added
     seen_frames: int = 60           # frames remembered per node (two nodes matched in one frame are two objects)
     move_jump_m: float = 0.5        # a match whose centre jumped more than max(this, move_jump_rel x size) ...
     move_jump_rel: float = 0.75
@@ -66,7 +68,7 @@ class PresenceConfig:
 @dataclass
 class MergeConfig:
     """Track merging (merging.py)."""
-    moved: bool = True              # an object moved while out of view: its new track is merged into the old identity
+    moved: bool = True              # moved objects' new tracks, the earlier way; used only if rematch is off
     moved_app: float = 0.5
     moved_fit: float = 1.0
     moved_size: float = 1.0
@@ -81,6 +83,19 @@ class MergeConfig:
 
 
 @dataclass
+class RematchConfig:
+    """Is a new track an object known from before, whose old place was seen empty? (rematch.py)"""
+    enabled: bool = True            # replaces the `moved` merges of MergeConfig
+    min_hits: int = 5               # views of the new track before it is compared
+    every: int = 10                 # frames between two comparisons
+    size: float = 1.4               # size difference at most this
+    shape: float = 1.5              # two-way shape distance at most this
+    limit: float = 0.62             # score needed
+    margin: float = 0.05            # the pair must beat both sides' next-best candidate by this much
+    top: int = 4                    # candidates per new track whose shape is compared
+
+
+@dataclass
 class TrackerConfig:
     shape: ShapeConfig = field(default_factory=ShapeConfig)
     life: LifecycleConfig = field(default_factory=LifecycleConfig)
@@ -88,6 +103,7 @@ class TrackerConfig:
     reloc: RelocationConfig = field(default_factory=RelocationConfig)
     presence: PresenceConfig = field(default_factory=PresenceConfig)
     merge: MergeConfig = field(default_factory=MergeConfig)
+    rematch: RematchConfig = field(default_factory=RematchConfig)
     device: str = "cuda"            # batched geometry (shape fit, alignment) on this device; "cpu" uses NumPy
 
 

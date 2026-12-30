@@ -44,6 +44,63 @@ def test_idf1_and_switches():
     assert r["id_switches"] == 1 and r["n_tracks"] == 3
 
 
+def _node(tid, V, view, born, last, state, sp=0.02):
+    from sgn.tracking.memory import Node
+    ext = np.ptp(V, 0)
+    return Node(tid, [view], [], V.mean(0), ext, None, V, sp, None, None, last, born, hits=9, state=state,
+                seen=[born, last], views=view[None])
+
+
+def _box(rng, size, n=300):
+    P = rng.uniform(-0.5, 0.5, (n, 3))
+    side = rng.integers(0, 3, n)
+    P[np.arange(n), side] = np.sign(P[np.arange(n), side]) * 0.5
+    return (P * size).astype(np.float32)
+
+
+def test_two_way_shape_distance():
+    from sgn.tracking.geometry.overlap import two_way
+    V = _box(np.random.default_rng(2), [0.6, 0.3, 0.8])
+    R = shape._rotz(np.pi / 3)
+    half = (V @ R.T + 2.0)[V[:, 0] > -0.1]                         # turned, moved, one side not seen
+    cup = _box(np.random.default_rng(3), [0.1, 0.1, 0.1])          # lies on the box's surface, but is not the box
+    same, other = two_way([V, V], [half, cup], np.array([0.03, 0.03]))
+    assert same < 2.0 < 5.0 < other
+
+
+def test_views_keep_different_sides():
+    from sgn.tracking.memory import add_view
+    e = np.eye(6, dtype=np.float32)
+    v = None
+    for t in (e[0], e[0], e[1], e[2]):
+        v = add_view(v, t, 3, 0.95)
+    assert len(v) == 3                                             # the repeated view is not added
+    near = (e[0] + 0.5 * e[1]) / np.linalg.norm(e[0] + 0.5 * e[1])
+    v = add_view(v, near, 3, 0.95)
+    assert len(v) == 3 and (v @ e[2]).max() == 1.0                 # one of the alike makes room, not the odd one
+
+
+def test_rematch_merges_a_clear_winner_only():
+    from sgn.tracking.config import TrackerConfig
+    from sgn.tracking.memory import CONFIRMED, DORMANT, Memory
+    from sgn.tracking.rematch import Rematcher
+    V = _box(np.random.default_rng(4), [0.5, 0.3, 0.7])
+    look = np.eye(4, dtype=np.float32)[0]
+    cfg = TrackerConfig()
+
+    def run(old_states, last_present=-1):
+        mem = Memory(cfg.shape, cfg.life)
+        mem.nodes = [_node(i, V, look, 0, 5, s) for i, s in enumerate(old_states)]
+        mem.nodes[0].last_present = last_present
+        mem.nodes.append(_node(9, V + 3.0, look, 10, 20, CONFIRMED))
+        Rematcher(cfg.rematch).step(mem, 20)
+        return mem.resolve(9)
+    assert run([DORMANT]) == 0                                     # its old place is empty: the same object
+    assert run([CONFIRMED]) == 9                                   # nobody looked at the old place
+    assert run([DORMANT, DORMANT]) == 9                            # two look-alikes: no clear winner
+    assert run([DORMANT], last_present=12) == 9                    # still seen there after the new one appeared
+
+
 def test_tracking_yaml_matches_defaults():
     from sgn.tracking.config import TrackerConfig, load_config
     assert load_config("configs/tracking.yaml") == TrackerConfig()

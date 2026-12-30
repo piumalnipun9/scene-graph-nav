@@ -66,6 +66,26 @@ Same tracker otherwise; *kept*: most detections after the move carry the old id.
 - What still fails in the simulated episodes (22): the shape or size check once the old place is known to be empty (8), the old place never
   in sight again (6), the old id taken by a similar object (4), too few looks at it (3), no clear winner (1).
 
+## Moved objects: which old object is it?
+
+Once the old place is known to be empty, the new track has to be matched to the old node. The earlier rule compared the best pair of
+the last 8 views and asked if the new view lies on the old shape. It failed when the object was seen from another side, and it merged
+different objects as often as right ones. `rematch.py` keeps different-looking views of an object's whole life, compares only the parts both
+shapes show, in both directions, and asks for a clear winner. 26 sequences, moved or carried objects only
+(counted a little differently from the table above):
+
+| | moved kept, before | after | right / wrong merges, before | after | removed noticed | mean IDF1 |
+|---|---|---|---|---|---|---|
+| 8 simulated episodes, true masks | 19 / 42 | **25 / 42** | 9 / 9 | **14 / 6** | 12 -> 13 of 17 | 0.984 -> 0.990 |
+| 11 3RScan reference + rescan pairs, true masks | 22 / 31 | **24 / 31** | 0 / 2 | **3 / 0** | 7 of 18 | 0.846 -> 0.857 |
+| 7 sequences, YOLOE masks | 6 / 11 | 6 / 11 | 0 / 0 | 1 / 0 | 6 of 8 | 0.892 -> 0.896 |
+
+- No unmoved object was lost, and no moved object took another object's id.
+- Not waiting for the old place to be seen empty keeps more (27 of 42) but makes 34 wrong merges instead of 6 to 9: look-alikes. Not used.
+- Chosen on these same sequences. A limit of 0.66 keeps 21 of 42, 0.58 keeps 26 but gives removed objects' ids away (7 of 17
+  noticed); margin 0.03, 3 views or stricter shape and size change at most one object in each set.
+- Time, alone on the GPU: about 1 ms per comparison (every 10 frames), at most 51 ms.
+
 ## Copies and pieces on the robot's camera
 
 One run in Isaac Sim (`room_2`, no map at the start, 1,090 frames), every node given to the real object that most of its masks show
@@ -98,7 +118,8 @@ YOLOE masks (objects only, `eval/benchmarks/detector.py`):
 | **DINOv3, appearance thresholds 0.10 lower** | **0.952** | **137** | **0.42** | **0.900** |
 | DINOv3, thresholds 0.05 lower / higher | 0.951 / 0.940 | 138 / 141 | 0.39 / 0.36 | 0.900 / 0.901 |
 
-With the see-through test of the presence check (above), the default now: IDF1 0.957, 140 switches, moved kept 0.47.
+With the see-through test of the presence check: IDF1 0.957, 140 switches, moved kept 0.47. With the new match for moved objects too
+(both above), the default now: 0.959, 137, 0.54.
 
 The thresholds were chosen on these same sequences. Most of the loss is one 3RScan rescan (0.821 to 0.783). The other tables on
 this page are from the version with SigLIP; `tests/regression/tracking_with_siglip.yaml` holds its settings.

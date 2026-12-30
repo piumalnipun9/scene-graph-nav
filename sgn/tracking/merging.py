@@ -3,7 +3,7 @@
 The older identity always absorbs the newer (Memory.merge); outputs given under the newer id are rewritten through
 Memory.alias, so the scene graph keeps one node per object.
 
-Moved objects (merge_moved). An object moved while out of view is first seen as a new track at its new place, and its
+Moved objects (merge_moved; the earlier rule, used only when rematch.py is off). An object moved while out of view is first seen as a new track at its new place, and its
 old node goes dormant when its old place is seen empty. Pairs (older node a, newer track b) are compared:
   - a node that just went dormant, against tracks born after it was last seen;
   - a track just confirmed, against dormant nodes last seen before it was born;

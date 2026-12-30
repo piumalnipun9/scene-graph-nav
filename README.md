@@ -26,7 +26,7 @@ stage's internals; navigation takes the finished map (`sgn.mapping.SceneMap`).
 
 | method | mean IDF1 | id switches | moved objects kept |
 |---|---|---|---|
-| **sgn.tracking** (DINOv3) | **0.957** | **140** | **0.47** |
+| **sgn.tracking** (DINOv3) | **0.959** | **137** | **0.54** |
 | the same with SigLIP as half of the appearance, 120 to 250 ms a frame slower | 0.960 | 142 | 0.49 |
 | original pipeline: BoT-SORT -> instance fusion -> change monitor | 0.773 | 2270 | 0.27 |
 

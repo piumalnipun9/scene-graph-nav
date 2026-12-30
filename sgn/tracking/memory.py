@@ -45,6 +45,8 @@ class Node:
     state: int = TENTATIVE
     pref: np.ndarray | None = None              # presence reference (unit pooled feature)
     present: int = 0                            # frames judged present by the presence check without a detection
+    last_present: int = -1                      # the last of them
+    views: np.ndarray | None = None             # [k, d] tokens of its different-looking views, all its life (rematch.py)
     seen: list = field(default_factory=list)    # recent frames it was matched in
     _looks: tuple | None = None
     gt_votes: Counter = field(default_factory=Counter)   # ground-truth ids of its detections (evaluation only)
@@ -67,6 +69,21 @@ class Node:
 
 def _unit(x: np.ndarray) -> np.ndarray:
     return x / max(float(np.linalg.norm(x)), 1e-8)
+
+
+def add_view(views: np.ndarray | None, token: np.ndarray, size: int, same: float) -> np.ndarray:
+    """Keep up to `size` views that look different. One like a kept view (cosine >= same) is not added; when full,
+    one of the two most alike makes room."""
+    if views is None or not len(views):
+        return token[None].copy()
+    if float((views @ token).max()) >= same:
+        return views
+    views = np.concatenate([views, token[None]])
+    if len(views) > size:
+        S = views @ views.T
+        np.fill_diagonal(S, -1.0)
+        views = np.delete(views, int(S.max(1).argmax()), 0)
+    return views
 
 
 class Memory:
@@ -99,6 +116,10 @@ class Memory:
         n.V = n.vox.means
         n.sp = max(shape.spacing(n.V) if len(n.V) > 1 else float(n.vox.s), self.cs.min_fit_spacing_m)
 
+    def _add_view(self, n: Node, token: np.ndarray) -> None:
+        if self.cl.views:
+            n.views = add_view(n.views, token, self.cl.views, self.cl.same_view)
+
     # --------------------------------------------------------------------------------------------- lifecycle
     def new(self, det: Detection, fi: int) -> Node:
         vox = self._new_voxels(det)
@@ -106,6 +127,7 @@ class Memory:
                  centroid=det.centroid.copy(), extent=det.extent.copy(), vox=vox, V=vox.means, sp=0.0,
                  mask_q=det.mask_q, box_q=det.box_q, last_seen=fi, born=fi, r=self.cl.r_init,
                  pref=det.pref, seen=[fi])
+        self._add_view(n, det.token)
         n.sp = max(shape.spacing(n.V), self.cs.min_fit_spacing_m)
         n.gt_votes[det.gt_id] += 1
         self.next_tid += 1
@@ -125,6 +147,7 @@ class Memory:
             self.events.append((fi, n.tid, "revived"))
             n.state = CONFIRMED
         n.bank = (n.bank + [det.token])[-cl.bank_size:]
+        self._add_view(n, det.token)
         if det.sig is not None:
             n.sbank = (n.sbank + [det.sig])[-cl.bank_size:]
         if moved:                                       # the shape starts afresh at the new place
@@ -161,6 +184,8 @@ class Memory:
         k = self.cl.bank_size
         a.bank = (a.bank + b.bank)[-k:]
         a.sbank = (a.sbank + b.sbank)[-k:]
+        for t in b.views if b.views is not None else ():
+            self._add_view(a, t)
         a.vox, a.V, a.sp = b.vox, b.V, b.sp
         a.centroid, a.extent, a.mask_q, a.box_q = b.centroid, b.extent, b.mask_q, b.box_q
         a.last_seen, a.hits, a.r = max(a.last_seen, b.last_seen), a.hits + b.hits, max(b.r, 0.5)

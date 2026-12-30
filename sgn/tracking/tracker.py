@@ -11,8 +11,8 @@ Per frame (Tracker.step):
   4. memory      matched nodes are updated, the rest of the detections start tentative nodes; nodes that should be
                  visible but were not matched lose existence unless the presence check still sees them, and end
                  dormant (confirmed) or deleted (tentative) (memory.py, association/presence.py)
-  5. merging     moved objects' new tracks merge into their old identity; split nodes of one object merge
-                 (merging.py)
+  5. merging     moved objects' new tracks merge into their old identity (rematch.py); split nodes of one object
+                 merge (merging.py)
 Identities merged away are rewritten at the end (Tracker.final_ids), so each object keeps one id.
 
 Run on a sequence:  python main.py --source <sequence> --out <dir>   (perception + tracking, repository root)
@@ -29,6 +29,7 @@ from .config import TrackerConfig
 from .geometry import batched, shape
 from .memory import DORMANT, Memory
 from .merging import merge_moved, note_distinct, same_place_merge
+from .rematch import Rematcher
 from ..core.structures import Detection, Frame
 
 
@@ -50,6 +51,7 @@ class Tracker:
         self.cfg = cfg or TrackerConfig()
         batched.set_device(self.cfg.device)
         self.mem = Memory(self.cfg.shape, self.cfg.life)
+        self.rematcher = Rematcher(self.cfg.rematch)
 
     def step(self, frame: Frame, dets: list[Detection]) -> list[int]:
         """Track one frame. Returns the identity given to each detection (before later merges: see final_ids)."""
@@ -89,12 +91,15 @@ class Tracker:
                 continue
             if still_there(n, frame, cfg.presence):
                 n.present += 1
+                n.last_present = fi
                 continue
             mem.miss(n, fi)
 
         # 5. merging
         m = cfg.merge
-        if m.moved:
+        if cfg.rematch.enabled:
+            self.rematcher.step(mem, fi)
+        elif m.moved:
             merge_moved(mem, fi, m, cfg.score.sig_weight, cfg.life.confirm_hits)
         if m.same_place:
             note_distinct(mem, fi, frame.shape)

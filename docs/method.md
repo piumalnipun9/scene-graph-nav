@@ -31,11 +31,14 @@ original pipeline split over BoT-SORT, instance fusion and a change monitor. Pat
    it should be still looks like it (pooled DINOv3 feature cosine >= 0.5, >= 50 % of its points on the depth surface) and the camera does not see
    through it (at most 50 % of its points with the surface > 5 cm behind them).
 
-**Merging** (`merging.py`, end of each frame)
-- *moved objects*: an object moved out of view returns as a new track; when its old node goes dormant (or every
-  10 frames) the pair is scored like a relocation (A >= 0.5, aligned fit <= 1, size <= 1) and merged if it beats
-  each side's second choice by 0.03. Pairs seen together in one frame are never merged.
-- *splits*: two active nodes close relative to their size (<= max(0.5 m, 0.5 x size)), alike (A >= 0.7, size diff
+**Merging** (end of each frame)
+- *moved objects* (`rematch.py`): an object moved out of view returns as a new track. Every 10 frames each new track with 5 views is
+  compared with every dormant node (old place seen empty) not matched since the track appeared. Every node keeps up to 32
+  different-looking views of its whole life. Score `0.45 look + 0.3 exp(-shape) + 0.25 exp(-size_diff)`: *look* is the mean over the
+  track's views of the most similar old view; *shape* compares only the parts both models show, in both directions
+  (`geometry/overlap.py`). Merged at >= 0.62 if it beats each side's second choice by 0.05. A node seen at its place after
+  the track appeared is ruled out.
+- *splits* (`merging.py`): two active nodes close relative to their size (<= max(0.5 m, 0.5 x size)), alike (A >= 0.7, size diff
   <= 1.5), with overlapping shapes both ways (fit <= 1.5), never seen with separate masks in one frame, are merged.
 
 Merged ids are rewritten at the end, so each object keeps the id it first got. All thresholds are in `configs/tracking.yaml` (= `tracking/config.py` defaults).
