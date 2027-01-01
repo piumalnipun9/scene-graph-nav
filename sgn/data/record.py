@@ -17,17 +17,19 @@ class Recorder:
     def __init__(self, path):
         self.dir = Path(path)
         self.dir.mkdir(parents=True)                    # never into an older recording
-        self.poses, self.K, self.error = [], None, None
+        self.poses, self.t, self.K, self.error = [], [], None, None
         self.jobs: queue.Queue = queue.Queue(maxsize=200)
         self.thread = threading.Thread(target=self._write, daemon=True)
         self.thread.start()
 
-    def add(self, rgb: np.ndarray, depth: np.ndarray, c2w: np.ndarray, K: np.ndarray) -> None:
+    def add(self, rgb: np.ndarray, depth: np.ndarray, c2w: np.ndarray, K: np.ndarray, t: float = np.nan) -> None:
+        """t: seconds since the session began, as in live.json's events."""
         if self.error is not None:
             raise RuntimeError(f"recording to {self.dir}: {self.error}")
         self.K = np.array(K)
         self.jobs.put((len(self.poses), rgb, depth))
         self.poses.append(np.array(c2w))
+        self.t.append(t)
 
     def _write(self) -> None:
         while (job := self.jobs.get()) is not None:
@@ -46,4 +48,4 @@ class Recorder:
         self.jobs.put(None)
         self.thread.join()
         if self.poses:
-            np.savez(self.dir / "poses.npz", c2w=np.stack(self.poses), K=self.K, scale=SCALE)
+            np.savez(self.dir / "poses.npz", c2w=np.stack(self.poses), K=self.K, scale=SCALE, t=np.array(self.t))

@@ -114,7 +114,8 @@ class Session:
         def frames_in():
             for r in self.frames:
                 if self.recorder is not None:
-                    self.recorder.add(r.record.rgb, r.record.depth, r.record.frame.c2w, r.record.frame.K)
+                    self.recorder.add(r.record.rgb, r.record.depth, r.record.frame.c2w, r.record.frame.K,
+                                      time.monotonic() - self.t0)
                 self.room.frame(r.record)
                 yield r
         for r in frames_in():
@@ -146,6 +147,7 @@ class Session:
     # ------------------------------------------------------------------------------------------------ commands
     def do(self, text: str) -> str:
         """A command or a question in words -> what to tell the user."""
+        self._event("asked", text)
         c = parse(text)
         if self.agent is not None:
             if c.kind == STOP and self.pilot is not None:

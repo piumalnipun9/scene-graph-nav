@@ -152,6 +152,16 @@ In `room_2` in Isaac Sim, two conversations of five and six commands, each start
 - One earlier run stood still for minutes, its legs against furniture while it looked round. It now gives up a blocked turn after 5 s and turns
   the other way; tested in the made-up flat only.
 
+## Video of a run
+
+```bash
+python -m sgn.live.run --record data/robot/run1 --out outputs/live/run1 --do "find the sofa"
+python -m scripts.robot_video data/robot/run1 --live outputs/live/run1 --out run1.mp4
+```
+
+Four screens: the camera with the objects found, the scene graph, the voxel map from above, the voxel map at an angle. The recorded
+frames go through the pipeline again, so names and relations may come a little earlier or later than they did live.
+
 ## Checks
 
 `python -m tests.unit.test_live` and `test_pilot` (exploring, planning again, stopping, in a made-up flat) need no ROS. With ROS 2 but no simulator: `python3 ros2/fake_robot.py` and the bridge, then
