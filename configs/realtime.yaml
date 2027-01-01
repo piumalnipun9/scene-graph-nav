@@ -3,7 +3,7 @@
 #   python main.py --config configs/realtime.yaml --source replica:room_2 --stride 20 --out outputs/live
 
 device: cuda
-segmentation: yoloe           # overrides perception.yaml -> segmentation.backend
+segmentation: yoloe_sam2      # overrides perception.yaml -> segmentation.backend; yoloe: faster, but more copies of objects
 
 stages:
   - perception

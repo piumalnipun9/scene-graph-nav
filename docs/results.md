@@ -106,6 +106,50 @@ One run in Isaac Sim (`room_2`, no map at the start, 1,090 frames), every node g
 Reproduce: `python -m sgn.live.run --record <dir> ...`, `python -m eval.benchmarks.detector cache recorded:<dir>@room_2 --stride 1 --as_live
 --out <cache>`, `python -m eval.benchmarks.copies <cache>/*.npz --show 40`.
 
+## One object, one node: SAM 2 masks and joining pieces
+
+Three steps against copies and pieces: (1) of two masks that cover the same pixels (IoU >= 0.6) the surer one stays; (2) nodes that fill
+the same space and look alike are joined, also when both were seen in one image now and then; (3) a node whose mask keeps lying inside the
+mask of a larger object, and whose voxels lie on it, becomes part of it (`sgn/tracking/parts.py`). SAM 2 hiera-large outlines YOLOE's boxes.
+
+Settings were chosen on 7 sequences; the 8 others were run once, at the end. Sums; IDF1 is the mean:
+
+| 8 sequences not used for the settings | nodes | real objects with a node | copies | pieces | mixed nodes | IDF1 |
+|---|---|---|---|---|---|---|
+| YOLOE masks, before | 558 | 265 | 87 | 22 | 14 | 0.909 |
+| SAM 2 large, before | 558 | 275 | 85 | 14 | 8 | 0.934 |
+| **SAM 2 large, the three steps** | 482 | 274 | 42 | 14 | 13 | 0.954 |
+| SAM 2 tiny, before | 559 | 273 | 83 | 19 | 13 | 0.931 |
+| SAM 2 tiny, the three steps | 485 | 269 | 49 | 13 | 19 | 0.933 |
+
+| 7 sequences used for the settings | nodes | real objects with a node | copies | pieces | mixed nodes | IDF1 |
+|---|---|---|---|---|---|---|
+| YOLOE masks, before | 469 | 221 | 82 | 29 | 7 | 0.897 |
+| YOLOE masks, step 2 only | 407 | 212 | 58 | 19 | 14 | 0.906 |
+| SAM 2 large, step 1 only | 460 | 237 | 80 | 22 | 10 | 0.910 |
+| SAM 2 large, steps 2 and 3 only | 392 | 236 | 43 | 9 | 9 | 0.937 |
+| **SAM 2 large, the three steps** | 390 | 237 | 40 | 11 | 9 | 0.929 |
+
+- SAM 2 alone does not reduce copies. Its masks make the inside test safe; with YOLOE's own masks different objects were joined (9 real
+  objects lost with step 2 alone; 18 with all three, 224 -> 206), so `suit_masks` turns the joining off for them.
+- On the held-out 8 the steps are not free: 3 objects lost their node and 2 others gained one; 5 more nodes are mixed (two objects in one).
+- Step 1 hardly changes the sums once 2 and 3 are on.
+- The tuning sequences share rooms with the held-out ones in part (other episodes of one living room, another version of one house).
+- Ground-truth masks (the 8 benchmark sequences): IDF1 0.959 -> 0.964, switches 137 -> 110, moved kept 0.54 -> 0.53.
+
+Speed of the whole live loop (`configs/realtime.yaml`, recorded robot run, 218 images, two shared GPUs, busy machine, one run each):
+
+| masks | images per s | nodes in the graph |
+|---|---|---|
+| YOLOE | 6.9 | 72 |
+| YOLOE + SAM 2 tiny | 4.3 | 59 |
+| **YOLOE + SAM 2 large, half precision** (the default of the live loop) | 3.5 | 58 |
+
+Not added: dropping nodes that lie flat on a known wall, floor or ceiling. In 5 sequences 67 nodes show no annotated object, but few are
+wall: most are doors, windows, blinds, sockets, rugs. "At least 70 % within 10 cm of a surface and room score >= -2" finds 7 of the 67, and
+those are doors, blinds and the like, which should stay. The pieces of bare
+wall that lie flat (-2.5, -2.7) score like a clock or a lamp on the wall (-2.2, -2.6), so no limit separates them.
+
 ## Without SigLIP (the default since the real-time loop)
 
 SigLIP was half of the appearance score and took 120 to 250 ms a frame. DINOv3 only, 8 sequences with their own masks and 6 runs with
@@ -119,7 +163,7 @@ YOLOE masks (objects only, `eval/benchmarks/detector.py`):
 | DINOv3, thresholds 0.05 lower / higher | 0.951 / 0.940 | 138 / 141 | 0.39 / 0.36 | 0.900 / 0.901 |
 
 With the see-through test of the presence check: IDF1 0.957, 140 switches, moved kept 0.47. With the new match for moved objects too
-(both above), the default now: 0.959, 137, 0.54.
+(both above): 0.959, 137, 0.54. With joined pieces as well, the default now: 0.964, 110, 0.53.
 
 The thresholds were chosen on these same sequences. Most of the loss is one 3RScan rescan (0.821 to 0.783). The other tables on
 this page are from the version with SigLIP; `tests/regression/tracking_with_siglip.yaml` holds its settings.

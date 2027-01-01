@@ -58,3 +58,6 @@ merge:                      # moved-object merges and split merges
   same_place_dist_rel: 0.5
   same_place_size: 1.5
   same_place_fit: 1.5
+
+parts:
+  enabled: false

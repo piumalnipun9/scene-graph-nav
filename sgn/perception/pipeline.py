@@ -70,7 +70,8 @@ class FeatureExtractor:
         masks = masks[keep.tolist()]
         parts = self.dino.object_tokens(fmap, masks)
         if self.boundary is not None:
-            ok = ~self.boundary(parts["mask_mean"])
+            parts["room"] = self.boundary.score(parts["mask_mean"])
+            ok = parts["room"] <= self.boundary.limit
             if not ok.any():
                 return FrameRecord(frame, [], np.zeros(0, int), {}, depth=depth, rgb=rgb)
             keep, masks, parts = keep[ok], masks[np.nonzero(ok)[0].tolist()], {k: v[ok] for k, v in parts.items()}
@@ -82,6 +83,8 @@ class FeatureExtractor:
                           dense=geo[i]["dense"], mask_q=np.packbits(mq[k]), box_q=(parts["boxes"][k] / q).astype(np.float32),
                           gt_id=int(gt_ids[i]) if gt_ids is not None else -1)
                 for k, i in enumerate(keep)]
+        for d, x in zip(dets, parts.get("room", ())):
+            d.room = float(x)
         return FrameRecord(frame, dets, keep, parts, masks=masks, fmap_full=fmap, depth=depth, rgb=rgb)
 
 
@@ -112,4 +115,8 @@ class Perception:
         rgb, depth, pose, small = images or self.read(i)
         masks, ids, labels = self.seg.masks(i, rgb)
         rec = self.fx(fi, rgb, depth, pose, self.seq.K, masks, ids, small)
+        at = {int(k): n for n, k in enumerate(rec.keep)}
+        for a, b in getattr(self.seg, "inside", ()):
+            if a in at and b in at:
+                rec.detections[at[a]].inside += (at[b],)
         return rec, [labels[k] for k in rec.keep]

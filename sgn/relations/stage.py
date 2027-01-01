@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from .infer import RelateAnything3D
+from ..core.structures import one_per_track
 from .scores import PairScores
 from ..structure import structure_name
 
@@ -129,7 +130,7 @@ class RelationStage(RelationEdges):
         f = record.frame
         cur = [mem.resolve(int(i)) for i in ids]                  # merges in this step already applied
         nodes = {n.tid: n for n in mem.nodes}
-        keep = [k for k, i in enumerate(cur) if i in nodes]
+        keep = [k for k in one_per_track(cur, record.masks) if cur[k] in nodes]
         points = {i: nodes[i].V for i in set(cur) if i in nodes and len(nodes[i].V)}
         self.rel.frame(None, record.masks[keep], [cur[k] for k in keep], depth=depth, K=f.K, c2w=f.c2w,
                        points=points, fmap=record.fmap_full,

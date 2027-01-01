@@ -23,6 +23,7 @@ from collections import Counter
 
 import numpy as np
 
+from ..core.structures import one_per_track
 from ..naming.views import due, view_score
 
 CONFIRMED = 1                               # sgn.tracking.memory
@@ -196,13 +197,14 @@ class Background:
             return False
         nodes = {n.tid: n for n in mem.nodes if n.state == CONFIRMED}
         cur = [int(mem.resolve(int(i))) for i in ids]
-        seen = [k for k, t in enumerate(cur) if t in nodes]
+        whole = one_per_track(cur, record.masks)
+        seen = [k for k in whole if cur[k] in nodes]
         for k in seen:
             self.confirmed.setdefault(cur[k], t0)
         if self.ncfg is not None:
             if labels is not None:
-                for t, lab in zip(cur, labels):
-                    self.votes.setdefault(t, Counter())[lab] += 1
+                for k in whole:
+                    self.votes.setdefault(cur[k], Counter())[labels[k]] += 1
             for k in seen:
                 self._view(cur[k], record, k)
             if not self.asked:

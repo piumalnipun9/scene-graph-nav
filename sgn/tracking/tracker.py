@@ -12,7 +12,7 @@ Per frame (Tracker.step):
                  visible but were not matched lose existence unless the presence check still sees them, and end
                  dormant (confirmed) or deleted (tentative) (memory.py, association/presence.py)
   5. merging     moved objects' new tracks merge into their old identity (rematch.py); split nodes of one object
-                 merge (merging.py)
+                 merge (merging.py), copies and pieces join the object they belong to (parts.py)
 Identities merged away are rewritten at the end (Tracker.final_ids), so each object keeps one id.
 
 Run on a sequence:  python main.py --source <sequence> --out <dir>   (perception + tracking, repository root)
@@ -29,6 +29,7 @@ from .config import TrackerConfig
 from .geometry import batched, shape
 from .memory import DORMANT, Memory
 from .merging import merge_moved, note_distinct, same_place_merge
+from .parts import Parts
 from .rematch import Rematcher
 from ..core.structures import Detection, Frame
 
@@ -52,6 +53,7 @@ class Tracker:
         batched.set_device(self.cfg.device)
         self.mem = Memory(self.cfg.shape, self.cfg.life)
         self.rematcher = Rematcher(self.cfg.rematch)
+        self.parts = Parts(self.cfg.parts) if self.cfg.parts.enabled else None
 
     def step(self, frame: Frame, dets: list[Detection]) -> list[int]:
         """Track one frame. Returns the identity given to each detection (before later merges: see final_ids)."""
@@ -77,11 +79,14 @@ class Tracker:
 
         # 4. memory: matches, new nodes, misses
         ids, matched = [], set()
+        who = [nodes[j] if j >= 0 else None for j in a]
         for i, d in enumerate(dets):
             j = a[i]
             if j >= 0 and nodes[j].tid not in matched:
                 n = nodes[j]
                 mem.update(n, d, fi)
+            elif self.parts is not None and d.inside and (n := self.parts.owner(d, who, dets)) is not None:
+                pass                                        # a known piece of an object seen in this frame
             else:
                 n = mem.new(d, fi)
             matched.add(n.tid)
@@ -104,6 +109,9 @@ class Tracker:
         if m.same_place:
             note_distinct(mem, fi, frame.shape)
             same_place_merge(mem, fi, m, cfg.score.sig_weight)
+        if self.parts is not None:
+            self.parts.note(ids, dets)
+            self.parts.step(mem, fi)
         return ids
 
     def final_ids(self, ids) -> np.ndarray:

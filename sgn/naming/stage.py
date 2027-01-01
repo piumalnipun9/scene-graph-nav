@@ -23,6 +23,7 @@ from collections import Counter
 import numpy as np
 
 from .config import NamingConfig
+from ..core.structures import one_per_track
 from .views import due, view_score
 
 
@@ -66,8 +67,9 @@ class NamingStage:
         t = time.perf_counter()
         nodes = {n.tid: n for n in mem.nodes}
         jobs = []
-        for k, raw in enumerate(ids):
-            tid = int(mem.resolve(int(raw)))
+        cur = [int(mem.resolve(int(i))) for i in ids]
+        for k in one_per_track(cur, record.masks):
+            tid = cur[k]
             if labels is not None:
                 self.votes.setdefault(tid, Counter())[labels[k]] += 1
             node = nodes.get(tid)

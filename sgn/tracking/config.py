@@ -96,6 +96,28 @@ class RematchConfig:
 
 
 @dataclass
+class PartsConfig:
+    """Copies and pieces of one object become one node, also if they were detected in one image (parts.py)."""
+    enabled: bool = True
+    every: int = 5                  # frames between two looks
+    min_inside: int = 2             # a piece: its mask lay inside the other's in at least so many frames ...
+    inside: float = 0.5             # ... in this share of the frames that show both,
+    inside_hits: float = 0.3        # and of the smaller one's detections; it
+    hits: float = 1.0               # was detected at most this many times as often as the other,
+    room: float = -2.0              # which does not look like wall, floor or ceiling (Node.room), unless the piece does more so;
+    share: float = 0.6              # this share of its voxels lies on the other,
+    piece_app: float = 0.6          # and the two look this much alike (best pair of views)
+    same_min: float = 0.4           # a copy: each one's voxels lie on the other, at least this share ...
+    same_max: float = 0.5           # ... and this much for one of them,
+    same_app: float = 0.75          # they look this much alike,
+    alike: float = 0.9              # (or nearly the same, and the smaller one lies on the other with
+    alike_share: float = 0.9        # this share of its voxels,)
+    together: float = 0.3           # and were detected side by side in at most this share of the detections
+    known: float = 0.8              # a detection this much like a piece joined before, inside the whole, is the whole's
+    looks: int = 16                 # looks of its pieces kept per object
+
+
+@dataclass
 class TrackerConfig:
     shape: ShapeConfig = field(default_factory=ShapeConfig)
     life: LifecycleConfig = field(default_factory=LifecycleConfig)
@@ -104,6 +126,7 @@ class TrackerConfig:
     presence: PresenceConfig = field(default_factory=PresenceConfig)
     merge: MergeConfig = field(default_factory=MergeConfig)
     rematch: RematchConfig = field(default_factory=RematchConfig)
+    parts: PartsConfig = field(default_factory=PartsConfig)
     device: str = "cuda"            # batched geometry (shape fit, alignment) on this device; "cpu" uses NumPy
 
 
@@ -126,3 +149,11 @@ def load_config(path: str | None = None, **overrides) -> TrackerConfig:
         import yaml
         _fill(cfg, yaml.safe_load(open(path)) or {})
     return _fill(cfg, overrides)
+
+
+def suit_masks(cfg: TrackerConfig, backend: str) -> TrackerConfig:
+    """Settings that depend on where the masks come from. YOLOE's own are too rough to tell a piece from a neighbour: with them
+    parts.py joined different objects (docs/results.md), so it is off."""
+    if backend == "yoloe":
+        cfg.parts.enabled = False
+    return cfg

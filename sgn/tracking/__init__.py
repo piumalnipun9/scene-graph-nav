@@ -5,7 +5,7 @@
     ids = trk.step(frame, detections)            # per frame
     final = trk.final_ids(all_ids)               # after merges
 """
-from .config import TrackerConfig, load_config
+from .config import TrackerConfig, load_config, suit_masks
 from .tracker import Tracker, prepare, track_sequence
 
-__all__ = ["Tracker", "TrackerConfig", "load_config", "prepare", "track_sequence"]
+__all__ = ["Tracker", "TrackerConfig", "load_config", "prepare", "suit_masks", "track_sequence"]

@@ -12,6 +12,8 @@ segmentation:
     conf_thresh: 0.30
     iou_thresh: 0.5
     img_size: 640
+    same_iou: 0.6             # two masks that cover the same pixels this much are one thing outlined twice: the surer one stays
+    inside: 0.8               # a mask with this share of it inside another: noted for the tracker (tracking/parts.py)
     sam2:
       config: sam2_hiera_l.yaml
       checkpoint: models/sam2_hiera_large.pt

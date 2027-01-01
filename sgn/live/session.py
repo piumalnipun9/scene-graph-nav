@@ -56,7 +56,7 @@ class Session:
         from ..scene_graph import SceneGraphStage, load_config as load_graph
         from ..scene_graph.background import Background
         from ..structure import Structure, load_config as load_structure
-        from ..tracking import load_config as load_tracking, prepare
+        from ..tracking import load_config as load_tracking, prepare, suit_masks
         from ..tracking.tracker import Tracker
         self.agent = A.Agent(LLM(llm, llm_url)) if llm else None
         if llm:                                                     # load it now, not at the first command
@@ -67,6 +67,7 @@ class Session:
             pcfg.segmentation.backend = cfg["segmentation"]
             pcfg.segmentation.params = dict(yaml.safe_load(open(cfg["perception_config"]))["segmentation"]
                                             .get(cfg["segmentation"]) or {})
+        suit_masks(tcfg, pcfg.segmentation.backend)
         self.address, self.tracker = address, Tracker(tcfg)
         self.structure = Structure(load_structure(cfg["structure_config"]), (0, 0, 1))
         self.mapping = SceneMapper(load_mapping(cfg["mapping_config"]), self.structure)

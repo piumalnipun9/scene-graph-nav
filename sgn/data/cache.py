@@ -4,7 +4,7 @@ Feature extraction (DINOv3, SigLIP, lifting) costs far more than tracking, so ev
 cache instead. One sequence = three files:
   <name>.npz          per frame: frame number, pose, depth at 1/q; per detection: frame index, ground-truth id,
                       class, DINOv3 tokens (grid [16, d], mask_mean [d]), centroid, extent, dense points, mask and box
-                      at 1/q; K, H, W, q, mask shape, stride
+                      at 1/q; for a detector's masks `room` and `inside` (core/structures.py); K, H, W, q, mask shape, stride
   <name>_siglip.npy   SigLIP embedding per detection [n, 1152]
   <name>_fmap.npy     pooled image features per frame [n_frames, G, G, d] (presence check)
 
@@ -45,6 +45,10 @@ class CachedSequence:
         self.token = object_token({p: z[p] for p in TOKEN_PARTS if p in z.files})
         self._keys = {k: z[k] for k in ["centroid", "extent", "dense", "mask_q", "box_q"]}
         sp = Path(path.replace(".npz", "_siglip.npy"))
+        self.room = z["room"] if "room" in z.files else None
+        self.inside = {}                                # row -> places in its frame's list
+        for a, b in z["inside"] if "inside" in z.files else ():
+            self.inside[int(a)] = self.inside.get(int(a), ()) + (int(b),)
         self.sig = np.load(sp).astype(np.float32) if sp.exists() else None
         fp = Path(path.replace(".npz", "_fmap.npy"))
         self.fmap = np.load(fp, mmap_mode="r") if fp.exists() else None
@@ -61,7 +65,8 @@ class CachedSequence:
         k = self._keys
         return Detection(token=self.token[r], sig=self.sig[r] if self.sig is not None else None,
                          centroid=k["centroid"][r], extent=k["extent"][r], dense=k["dense"][r],
-                         mask_q=k["mask_q"][r], box_q=k["box_q"][r], gt_id=int(self.gt_id[r]))
+                         mask_q=k["mask_q"][r], box_q=k["box_q"][r], gt_id=int(self.gt_id[r]),
+                         inside=self.inside.get(int(r), ()), room=None if self.room is None else float(self.room[r]))
 
     def __iter__(self):
         """(Frame, [Detection], cache rows) per frame."""
@@ -77,7 +82,7 @@ class CacheWriter:
         self.F = {k: [] for k in ["frame", "pose", "depth_q"]}
         self.D = {k: [] for k in ["det_frame", "obj", "cls", "grid", "mask_mean", "centroid", "extent", "dense",
                                   "mask_q", "box_q"]}
-        self.sig, self.fmaps = [], []
+        self.sig, self.fmaps, self.room, self.inside = [], [], [], []
 
     def add(self, source_frame: int, frame: Frame, dets: list[Detection], parts: dict, classes: list[str]) -> None:
         fi = len(self.F["frame"])
@@ -90,6 +95,8 @@ class CacheWriter:
             self.D["grid"].append(parts["grid"][i]); self.D["mask_mean"].append(parts["mask_mean"][i])
             for k in ["centroid", "extent", "dense", "mask_q", "box_q"]:
                 self.D[k].append(getattr(d, k))
+            self.inside += [(len(self.sig), j) for j in d.inside]
+            self.room.append(d.room)
             self.sig.append(d.sig)
 
     def save(self, path: str, K: np.ndarray, H: int, W: int, q: int, stride: int, events: list | None) -> None:
@@ -99,6 +106,10 @@ class CacheWriter:
             for k, v in self.D.items() if v})
         out.update(K=K.astype(np.float32), H=H, W=W, Q=q, stride=stride, mask_q_shape=np.array([H // q, W // q]),
                    events_json=json.dumps(events or []))
+        if self.room and self.room[0] is not None:
+            out["room"] = np.array(self.room, np.float32)
+        if self.inside:
+            out["inside"] = np.array(self.inside, np.int32)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(path, **out)
         if self.sig and self.sig[0] is not None:

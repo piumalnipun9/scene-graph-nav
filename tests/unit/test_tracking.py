@@ -101,6 +101,51 @@ def test_rematch_merges_a_clear_winner_only():
     assert run([DORMANT], last_present=12) == 9                    # still seen there after the new one appeared
 
 
+def _seen(tid, V, view, hits, last=20):
+    n = _node(tid, V, view, 0, last, 1)
+    from sgn.tracking.geometry.voxels import AdaptiveVoxels
+    n.hits, n.vox = hits, AdaptiveVoxels(512, 0.01)
+    n.vox.add(V)
+    return n
+
+
+def test_a_piece_joins_its_whole_but_a_neighbour_does_not():
+    from sgn.tracking.config import LifecycleConfig, PartsConfig, ShapeConfig
+    from sgn.tracking.memory import Memory
+    from sgn.tracking.parts import Parts
+    rng = np.random.default_rng(0)
+    couch = _box(rng, [2.0, 0.8, 0.8], 500)
+    end = couch[couch[:, 0] > np.percentile(couch[:, 0], 75)]
+    a, b = np.eye(8)[0], np.array([0.8, 0.6, 0, 0, 0, 0, 0, 0])
+    for inside, left in ((4, 1), (1, 2)):                       # of 5 frames that show both: a piece; a thing standing there
+        mem, parts = Memory(ShapeConfig(), LifecycleConfig()), Parts(PartsConfig())
+        mem.nodes = [_seen(0, couch, a, 30), _seen(1, end, b, 5)]
+        parts.inside[1, 0], parts.together[0, 1] = inside, 5
+        parts.step(mem, 20)
+        assert len(mem.nodes) == left, (inside, [n.tid for n in mem.nodes])
+    assert mem.resolve(1) == 1
+    mem.absorb(mem.nodes[0], mem.nodes[1], 20)
+    assert mem.resolve(1) == 0 and mem.nodes[0].hits == 35 and (mem.nodes[0].parts @ b).max() > 0.99
+
+
+def test_one_detection_per_track():
+    from sgn.core.structures import one_per_track
+    m = np.zeros((3, 4, 4), bool)
+    m[0, :1], m[1, :3], m[2, :2] = True, True, True
+    assert one_per_track([7, 7, 5], m) == [1, 2] and one_per_track([1, 2, 3], m) == [0, 1, 2]
+
+
+def test_an_object_outlined_twice_keeps_the_surer_mask():
+    import torch
+    from sgn.perception.segmentation.yoloe import YOLOESegmenter
+    s = object.__new__(YOLOESegmenter)
+    s.max_share, s.same_iou, s.part, s.min_px, s.inside = 1.0, 0.6, 0.8, 10, []
+    m = torch.zeros((3, 64, 64), dtype=torch.bool)
+    m[0, 8:56, 8:56], m[1, 8:56, 12:56], m[2, 16:28, 16:28] = True, True, True      # twice the same, and a piece
+    ms, _, labels = s.clean(m, ["couch", "sofa", "pillow"], np.array([0.5, 0.9, 0.4]))
+    assert labels == ["sofa", "pillow"] and s.inside == [(1, 0)] and not (ms[0] & ms[1]).any()
+
+
 def test_tracking_yaml_matches_defaults():
     from sgn.tracking.config import TrackerConfig, load_config
     assert load_config("configs/tracking.yaml") == TrackerConfig()

@@ -72,7 +72,7 @@ def main():
     from sgn.data.base import open_sequence, set_roots
     from sgn.data.cache import CachedSequence, CacheWriter
     from sgn.perception.config import load_config as load_perception
-    from sgn.tracking import load_config as load_tracking, prepare, track_sequence
+    from sgn.tracking import load_config as load_tracking, prepare, suit_masks, track_sequence
     from sgn.utils.io import save_json, save_tracks
 
     cfg = yaml.safe_load(open(a.config))
@@ -125,6 +125,7 @@ def main():
             pcfg.segmentation.backend = segmentation
             pcfg.segmentation.params = dict((yaml.safe_load(open(cfg["perception_config"]))["segmentation"]
                                              .get(segmentation)) or {})
+        suit_masks(tcfg, pcfg.segmentation.backend)
         seq = open_sequence(a.source)
         info, writer = {"records": deque(), "done": []}, CacheWriter() if a.save_cache else None
         # perception in its own process, unless the relations stage needs the feature map that stays on the GPU

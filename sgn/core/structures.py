@@ -37,3 +37,18 @@ class Detection:
     cover_ok: np.ndarray | None = None   # [256] bool: dense points that are not isolated (filled in by the tracker)
     clean: np.ndarray | None = None      # the points that go into the object's voxels (filled in by the tracker)
     pref: np.ndarray | None = None       # pooled features under the mask (filled in by the tracker for presence)
+    inside: tuple = ()              # places in the frame's list of the detections whose whole masks this one lay in (detector masks)
+    room: float | None = None       # how much it looks like wall, floor or ceiling (perception/boundary.py; 0 = undecided)
+
+
+def one_per_track(ids: list, masks) -> list[int]:
+    """Places of the detections to use where a track may count once: if several have the same id (an object and a piece of it,
+    tracking/parts.py), the one with the largest mask."""
+    if len(set(ids)) == len(ids):
+        return list(range(len(ids)))
+    best: dict = {}
+    for k, t in enumerate(ids):
+        n = int(np.count_nonzero(masks[k])) if ids.count(t) > 1 else 0
+        if t not in best or n > best[t][0]:
+            best[t] = (n, k)
+    return sorted(k for _, k in best.values())

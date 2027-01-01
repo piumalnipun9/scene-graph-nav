@@ -88,7 +88,8 @@ class RobotRecording(LabelMapSequence):
     """recorded:<dir>[@<scene>]. The frames a live session used; with a scene, what the simulated room has there."""
 
     def __init__(self, path: str, scene: str = ""):
-        self.dir, self.name = Path(path), f"recorded:{Path(path).name}"
+        self.dir = Path(path)
+        self.name = f"recorded:{path}" + (f"@{scene}" if scene else "")     # opens it again (the perception process does)
         z = np.load(self.dir / "poses.npz")
         self.poses, self.K, self.scale, self.up, self.events = z["c2w"], z["K"], float(z["scale"]), (0, 0, 1), []
         self.n_frames = len(self.poses)

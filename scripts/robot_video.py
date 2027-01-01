@@ -12,8 +12,10 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
+import os
 import pickle
 import subprocess
+import sys
 import tempfile
 import time
 import zlib
@@ -47,14 +49,15 @@ def capture(a) -> dict:
     from sgn.structure import Structure, load_config as load_structure
     from sgn.structure.snapshot import Surfaces
     from sgn.structure.structure import DS
-    from sgn.tracking import load_config as load_tracking
+    from sgn.tracking import load_config as load_tracking, suit_masks
     from sgn.tracking.tracker import Tracker
     cfg = yaml.safe_load(open("configs/realtime.yaml"))
     seq = open_sequence(f"recorded:{a.recording}")
     pcfg = load_perception(cfg["perception_config"])
-    pcfg.segmentation.backend = cfg["segmentation"]
-    pcfg.segmentation.params = dict(yaml.safe_load(open(cfg["perception_config"]))["segmentation"].get(cfg["segmentation"]) or {})
-    trk, st = Tracker(load_tracking(cfg["tracking_config"], device="cuda")), Structure(load_structure(cfg["structure_config"]), (0, 0, 1))
+    masks = a.segmentation or cfg["segmentation"]
+    pcfg.segmentation.backend = masks
+    pcfg.segmentation.params = dict(yaml.safe_load(open(cfg["perception_config"]))["segmentation"].get(masks) or {})
+    trk, st = Tracker(suit_masks(load_tracking(cfg["tracking_config"], device="cuda"), masks)), Structure(load_structure(cfg["structure_config"]), (0, 0, 1))
     new, stage = SceneMapper(load_mapping(cfg["mapping_config"]), st), SceneGraphStage(load_graph(cfg["scene_graph_config"]))
     bg = Background(load_naming(cfg["naming_config"], device="cuda"), load_relations(cfg["relations_config"], device="cuda"),
                     dino=pcfg.features.dino, **{**cfg["background"], "device": a.background_device})
@@ -104,7 +107,7 @@ def capture(a) -> dict:
     snap(i)
     T = np.stack([seq.pose(k) for k in src]).astype(float)
     T[:, :3] = st.R @ T[:, :3]
-    return dict(snaps=snaps, frames=frames, src=src, mask=(h, w), K=np.asarray(seq.K, float), R=st.R, poses=T)
+    return dict(snaps=snaps, frames=frames, src=src, mask=(h, w), K=np.asarray(seq.K, float), R=st.R, poses=T, by=masks)
 
 
 # -------------------------------------------------------------------------------------------------------- the graph's layout
@@ -203,7 +206,7 @@ def camera(i, s):
             items.append((int(m.sum()), float(np.median(x)), float(np.median(y)) + 12, n[0], tint(t)))
     im = Image.fromarray(im)
     names_on(ImageDraw.Draw(im), [x[1:] for x in sorted(items, key=lambda x: -x[0])])
-    return titled(im, "1  What the robot sees", "objects found by YOLOE, names by SmolDAM")
+    return titled(im, "1  What the robot sees", "objects found by YOLOE%s, names by SmolDAM" % (", outlined by SAM 2" if "sam2" in D.get("by", "") else ""))
 
 
 def graph(i, s):
@@ -364,6 +367,7 @@ def main():
     ap.add_argument("--live", help="the run's output folder: shows what it was told and did")
     ap.add_argument("--say", action="append", default=[], metavar="FRAME:TEXT", help="a line to show from this frame on")
     ap.add_argument("--state", help="keep the states here, and use them if the file exists")
+    ap.add_argument("--segmentation", help="other masks than configs/realtime.yaml has")
     ap.add_argument("--stride", type=int, default=1)
     ap.add_argument("--every", type=int, default=2, help="a new state of graph and map after this many frames")
     ap.add_argument("--background_device", default="cuda")
@@ -374,12 +378,14 @@ def main():
     ap.add_argument("--stills", help="only these frames, as PNGs beside --out (comma separated)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    if a.state and Path(a.state).exists():
-        d = pickle.load(open(a.state, "rb"))
-    else:
+    saved = Path(a.state or a.out + ".pkl")
+    if not saved.exists():
         d = capture(a)
-        if a.state:
-            pickle.dump(d, open(a.state, "wb"), protocol=5)
+        with open(saved, "wb") as f:
+            pickle.dump(d, f, protocol=5)
+        sys.stdout.flush()                              # draw in a fresh process: workers forked after CUDA was used hang
+        os.execv(sys.executable, [sys.executable, "-m", "scripts.robot_video", *sys.argv[1:], "--state", str(saved)])
+    d = pickle.load(open(saved, "rb"))
     tmp = tempfile.mkdtemp()
     Path(tmp, "d.c").write_text(M.C_SRC)
     subprocess.run(["gcc", "-O3", "-march=native", "-ffast-math", "-shared", "-fPIC", "-o", tmp + "/d.so", tmp + "/d.c", "-lm"], check=True)

@@ -66,3 +66,22 @@ merge:                      # split merges; moved*: only if rematch is off
   same_place_dist_rel: 0.5
   same_place_size: 1.5
   same_place_fit: 1.5
+
+parts:                          # copies and pieces of one object become one node (sgn/tracking/parts.py)
+  enabled: true
+  every: 5
+  min_inside: 2
+  inside: 0.5
+  inside_hits: 0.3
+  hits: 1.0
+  room: -2.0
+  share: 0.6
+  piece_app: 0.6
+  same_min: 0.4
+  same_max: 0.5
+  same_app: 0.75
+  alike: 0.9
+  alike_share: 0.9
+  together: 0.3
+  known: 0.8
+  looks: 16

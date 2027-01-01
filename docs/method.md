@@ -41,5 +41,10 @@ original pipeline split over BoT-SORT, instance fusion and a change monitor. Pat
 - *splits* (`merging.py`): two active nodes close relative to their size (<= max(0.5 m, 0.5 x size)), alike (A >= 0.7, size diff
   <= 1.5), with overlapping shapes both ways (fit <= 1.5), never seen with separate masks in one frame, are merged.
 
+- **Pieces and copies** (`parts.py`, every 5th frame; SAM 2 masks only). A node becomes part of a larger one if, in at least half of the
+  frames that show both, its mask lay inside the larger one's mask (before masks are cut to be disjoint) and its voxels lie on it; or if each
+  one's voxels lie on the other, they look alike and were seldom detected together (<= 0.3). The larger node remembers how the piece looks,
+  so two detections of a frame can have one id; names and relations then use the larger mask.
+
 Merged ids are rewritten at the end, so each object keeps the id it first got. All thresholds are in `configs/tracking.yaml` (= `tracking/config.py` defaults).
 

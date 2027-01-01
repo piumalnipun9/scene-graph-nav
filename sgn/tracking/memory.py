@@ -47,6 +47,8 @@ class Node:
     present: int = 0                            # frames judged present by the presence check without a detection
     last_present: int = -1                      # the last of them
     views: np.ndarray | None = None             # [k, d] tokens of its different-looking views, all its life (rematch.py)
+    parts: np.ndarray | None = None             # [k, d] what pieces of it look like that had a node of their own (parts.py)
+    room: float = 0.0                           # mean of Detection.room: above 0 = looks like wall, floor or ceiling
     seen: list = field(default_factory=list)    # recent frames it was matched in
     _looks: tuple | None = None
     gt_votes: Counter = field(default_factory=Counter)   # ground-truth ids of its detections (evaluation only)
@@ -129,6 +131,7 @@ class Memory:
                  pref=det.pref, seen=[fi])
         self._add_view(n, det.token)
         n.sp = max(shape.spacing(n.V), self.cs.min_fit_spacing_m)
+        n.room = det.room or 0.0
         n.gt_votes[det.gt_id] += 1
         self.next_tid += 1
         self.nodes.append(n)
@@ -161,6 +164,7 @@ class Memory:
         n.mask_q, n.box_q, n.last_seen = det.mask_q, det.box_q, fi
         n.seen = (n.seen + [fi])[-cl.seen_frames:]
         n.hits += 1
+        n.room += ((det.room or 0.0) - n.room) / n.hits
         n.r = min(1.0, n.r + cl.r_hit)
         if n.state == TENTATIVE and n.hits >= cl.confirm_hits:
             n.state = CONFIRMED
@@ -188,8 +192,28 @@ class Memory:
             self._add_view(a, t)
         a.vox, a.V, a.sp = b.vox, b.V, b.sp
         a.centroid, a.extent, a.mask_q, a.box_q = b.centroid, b.extent, b.mask_q, b.box_q
+        a.room = (a.hits * a.room + b.hits * b.room) / (a.hits + b.hits)
+        if b.parts is not None:
+            a.parts = b.parts if a.parts is None else np.concatenate([a.parts, b.parts])
         a.last_seen, a.hits, a.r = max(a.last_seen, b.last_seen), a.hits + b.hits, max(b.r, 0.5)
         a.state = CONFIRMED if b.state != DORMANT else DORMANT
+        self._gone(a, b, fi)
+
+    def absorb(self, a: Node, b: Node, fi: int, looks: int = 16) -> None:
+        """b is a piece or a copy of a: a stays as it is, its shape gains b's points, and it remembers b's looks."""
+        a.vox.add(b.V)
+        self._set_shape(a)
+        lo, hi = np.percentile(a.V, 5, axis=0), np.percentile(a.V, 95, axis=0)
+        a.extent = np.maximum(a.extent, hi - lo).astype(np.float32)
+        for t in [*b.looks(), *(b.parts if b.parts is not None else ())]:
+            a.parts = add_view(a.parts, t, looks, self.cl.same_view)
+        if b.last_seen > a.last_seen:
+            a.centroid, a.mask_q, a.box_q, a.last_seen = b.centroid, b.mask_q, b.box_q, b.last_seen
+        a.hits, a.born = a.hits + b.hits, min(a.born, b.born)
+        self._gone(a, b, fi)
+
+    def _gone(self, a: Node, b: Node, fi: int) -> None:
+        """b's id now means a."""
         a.gt_votes.update(b.gt_votes)
         a.seen = sorted(set(a.seen + b.seen))[-self.cl.seen_frames:]
         self.nodes.remove(b)
