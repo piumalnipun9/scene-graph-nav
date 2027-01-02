@@ -150,6 +150,32 @@ wall: most are doors, windows, blinds, sockets, rugs. "At least 70 % within 10 c
 those are doors, blinds and the like, which should stay. The pieces of bare
 wall that lie flat (-2.5, -2.7) score like a clock or a lamp on the wall (-2.2, -2.6), so no limit separates them.
 
+### Stray outlines held back
+
+What was left over: outlines seen a few times only (a cushion, a cabinet door), which lie on their object but fail the joining rules: the
+shape must fit both ways, they were seen in the same image, or a cushion does not look like the whole couch. Three changes:
+(1) `Parts.held`: a node detected at most 6 times that lies on a larger object stays out of the graph, if it is at least a quarter of its
+size or once lay inside its mask. Tracking is not touched, and it appears once it is seen more often. (2) A node never seen in one image
+with the larger one it lies on, and alike, joins it. (3) A last look after the last frame. Sums; IDF1 is the mean:
+
+| | nodes | real objects with a node | copies | pieces | mixed | IDF1 |
+|---|---|---|---|---|---|---|
+| held-out 8, before | 478 | 272 | 40 | 14 | 13 | 0.955 |
+| **held-out 8, now** | 440 | 269 | 22 | 10 | 13 | 0.955 |
+| held-out 8, only nodes seen 3+ times instead | 416 | 254 | 23 | 10 | 13 | 0.955 |
+| 4 sequences not used before, before | 220 | 131 | 25 | 8 | 4 | 0.920 |
+| **4 sequences not used before, now** | 207 | 130 | 17 | 6 | 4 | 0.920 |
+| house_s7003 at every 3rd image, before | 181 | 125 | 20 | 4 | 11 | 0.897 |
+| house_s7003 at every 3rd image, now | 161 | 118 | 9 | 5 | 10 | 0.891 |
+
+- Settings chosen on the tuning sequences. The held-out 8 were not fully unseen here: their remaining copies were looked at to find the
+  causes, and an earlier version of the rule was run on them and on the 4 others.
+- Without the size condition the rule hid real things: books and ornaments on shelves, 24 of 125 in the dense house. They are small next
+  to what they lie on; stray outlines are mostly not.
+- Not all that is counted as a copy is one: of the 27 extra nodes in the five held-out Replica rooms before this, about 11 are things the
+  ground truth does not label apart (a webcam on a screen, things on a table, two side tables).
+- Tried and dropped: joining a piece more easily if the two look alike on average. It joined different objects on the robot run.
+
 ## Without SigLIP (the default since the real-time loop)
 
 SigLIP was half of the appearance score and took 120 to 250 ms a frame. DINOv3 only, 8 sequences with their own masks and 6 runs with
@@ -163,7 +189,7 @@ YOLOE masks (objects only, `eval/benchmarks/detector.py`):
 | DINOv3, thresholds 0.05 lower / higher | 0.951 / 0.940 | 138 / 141 | 0.39 / 0.36 | 0.900 / 0.901 |
 
 With the see-through test of the presence check: IDF1 0.957, 140 switches, moved kept 0.47. With the new match for moved objects too
-(both above): 0.959, 137, 0.54. With joined pieces as well, the default now: 0.964, 110, 0.53.
+(both above): 0.959, 137, 0.54. With joined pieces as well: 0.964, 110, 0.53; with the last look and fragments (below "Stray outlines"), the default now: 0.966, 105, 0.53.
 
 The thresholds were chosen on these same sequences. Most of the loss is one 3RScan rescan (0.821 to 0.783). The other tables on
 this page are from the version with SigLIP; `tests/regression/tracking_with_siglip.yaml` holds its settings.

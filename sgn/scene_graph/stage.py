@@ -102,10 +102,11 @@ class SceneGraphStage:
         src = (lambda f: int(frames[f])) if frames is not None else int
         g = SceneGraph()
         stays = {}
+        held = getattr(mem, "held", set)()                              # may be stray outlines on a larger object: not yet
         for n in sorted(mem.nodes, key=lambda n: n.tid):
             t = n.tid
             h = (hits or {}).get(t, n.hits)
-            if h < self.cfg.min_hits or t not in self.places:
+            if h < self.cfg.min_hits or t not in self.places or t in held:
                 continue
             stays[t] = s = self.stays(t)
             p = s[-1]

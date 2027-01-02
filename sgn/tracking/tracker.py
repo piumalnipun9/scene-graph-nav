@@ -19,6 +19,8 @@ Run on a sequence:  python main.py --source <sequence> --out <dir>   (perception
 """
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 
 from .association.cues import PairCues, node_visibility, pair_cues, unpack
@@ -54,6 +56,8 @@ class Tracker:
         self.mem = Memory(self.cfg.shape, self.cfg.life)
         self.rematcher = Rematcher(self.cfg.rematch)
         self.parts = Parts(self.cfg.parts) if self.cfg.parts.enabled else None
+        if self.parts is not None and self.cfg.parts.hold_hits:
+            self.mem.held = partial(self.parts.held, self.mem)
 
     def step(self, frame: Frame, dets: list[Detection]) -> list[int]:
         """Track one frame. Returns the identity given to each detection (before later merges: see final_ids)."""
@@ -114,6 +118,11 @@ class Tracker:
             self.parts.step(mem, fi)
         return ids
 
+    def finish(self, fi: int) -> None:
+        """After the last frame: join what was waiting for the next look (parts.py)."""
+        if self.parts is not None:
+            self.parts.step(self.mem, fi, now=True)
+
     def final_ids(self, ids) -> np.ndarray:
         """Rewrite ids given earlier to the identity they ended up in (merged tracks carry the older id)."""
         return np.array([self.mem.resolve(int(t)) for t in ids], np.int64)
@@ -124,13 +133,14 @@ def track_sequence(frames_and_dets, cfg: TrackerConfig | None = None, n_rows: in
     (e.g. cache rows). after_step(ids, tracker): called after every frame (later stages, e.g. relations).
     -> (final ids [n_rows], Tracker)."""
     trk = Tracker(cfg)
-    out, where = [], []
+    out, where, fi = [], [], 0
     for frame, dets, rows in frames_and_dets:
-        ids = trk.step(frame, dets)
+        ids, fi = trk.step(frame, dets), frame.index
         if after_step is not None:
             after_step(ids, trk)
         out += ids
         where += list(rows)
+    trk.finish(fi)
     pred = np.full(n_rows if n_rows is not None else len(out), -1, np.int64)
     pred[np.asarray(where, int)] = trk.final_ids(out)
     return pred, trk

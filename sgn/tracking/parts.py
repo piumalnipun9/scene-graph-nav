@@ -86,6 +86,8 @@ class Parts:
         if look < (c.piece_app if piece else c.same_app):
             return False
         on = lies_on(a, b)
+        if both == 0 and a.hits <= b.hits and look >= c.cover_app and on >= c.cover_share:
+            return True
         if (piece or rare and look >= c.alike) and on >= (c.share if piece else c.alike_share):
             return True
         if not rare or look < c.same_app or on < c.same_min:
@@ -93,8 +95,21 @@ class Parts:
         rev = lies_on(b, a)
         return min(on, rev) >= c.same_min and max(on, rev) >= c.same_max
 
-    def step(self, mem: Memory, fi: int) -> None:
-        if fi % self.cfg.every:
+    def held(self, mem: Memory) -> set[int]:
+        """Nodes not to show yet: hardly detected so far, lying on a larger object, and a sizeable share of it or once inside its
+        mask. Most are stray outlines of that object; a real thing is shown a few images later."""
+        c = self.cfg
+        live = [n for n in mem.nodes if n.state == CONFIRMED and len(n.V) > 1]
+        size = {n.tid: float(np.linalg.norm(n.V.max(0) - n.V.min(0))) for n in live}
+
+        def stray(a: Node, b: Node) -> bool:
+            return size[a.tid] < size[b.tid] and a.hits < b.hits and not _apart(a, b) \
+                and (size[a.tid] >= c.hold_size * size[b.tid] or self.inside[a.tid, b.tid] >= c.hold_inside) \
+                and lies_on(a, b) >= c.hold_share
+        return {a.tid for a in live if a.hits <= c.hold_hits and any(stray(a, b) for b in live)}
+
+    def step(self, mem: Memory, fi: int, now: bool = False) -> None:
+        if fi % self.cfg.every and not now:
             return
         self._follow(mem)
         live = [n for n in mem.nodes if n.state == CONFIRMED and len(n.V) > 1]

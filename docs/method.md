@@ -45,6 +45,8 @@ original pipeline split over BoT-SORT, instance fusion and a change monitor. Pat
   frames that show both, its mask lay inside the larger one's mask (before masks are cut to be disjoint) and its voxels lie on it; or if each
   one's voxels lie on the other, they look alike and were seldom detected together (<= 0.3). The larger node remembers how the piece looks,
   so two detections of a frame can have one id; names and relations then use the larger mask.
+  A fragment never detected in one image with the larger node, alike and wholly on it, joins too. What was detected at most 6 times and lies on a
+  larger node, as a sizeable share of it or once inside its mask, is held back from the graph until it is seen more often (`Parts.held`).
 
 Merged ids are rewritten at the end, so each object keeps the id it first got. All thresholds are in `configs/tracking.yaml` (= `tracking/config.py` defaults).
 

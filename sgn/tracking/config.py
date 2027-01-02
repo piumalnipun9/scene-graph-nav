@@ -115,6 +115,12 @@ class PartsConfig:
     together: float = 0.3           # and were detected side by side in at most this share of the detections
     known: float = 0.8              # a detection this much like a piece joined before, inside the whole, is the whole's
     looks: int = 16                 # looks of its pieces kept per object
+    cover_app: float = 0.78         # a fragment: never detected in one image with the other, looks this much like it
+    cover_share: float = 0.95       # and this share of its voxels lies on it
+    hold_hits: int = 6              # a node detected at most this often and lying on a larger one is held back (Parts.held): it
+    hold_share: float = 0.9         # may be a stray outline. This share of its voxels on the other; hold_hits 0 = off
+    hold_size: float = 0.25         # only if it is at least this large next to the other (a book on a shelf is not), or its mask
+    hold_inside: int = 1            # lay inside the other's in this many frames
 
 
 @dataclass

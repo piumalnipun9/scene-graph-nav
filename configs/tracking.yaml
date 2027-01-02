@@ -85,3 +85,9 @@ parts:                          # copies and pieces of one object become one nod
   together: 0.3
   known: 0.8
   looks: 16
+  cover_app: 0.78
+  cover_share: 0.95
+  hold_hits: 6              # detected at most this often and lying on a larger object: not shown in the graph yet; 0 = off
+  hold_share: 0.9
+  hold_size: 0.25           # ... only if at least this large next to it, or once inside its mask: a book on a shelf is shown
+  hold_inside: 1

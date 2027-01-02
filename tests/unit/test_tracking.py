@@ -128,6 +128,28 @@ def test_a_piece_joins_its_whole_but_a_neighbour_does_not():
     assert mem.resolve(1) == 0 and mem.nodes[0].hits == 35 and (mem.nodes[0].parts @ b).max() > 0.99
 
 
+def test_a_stray_outline_on_an_object_is_held_back():
+    from sgn.tracking.config import PartsConfig, TrackerConfig
+    from sgn.tracking.parts import Parts
+    from sgn.tracking.tracker import Tracker
+    rng = np.random.default_rng(0)
+    couch = _box(rng, [2.0, 0.8, 0.8], 500)
+    end = couch[couch[:, 0] > np.percentile(couch[:, 0], 75)]
+    a, like, other = np.eye(8)[0], np.array([0.8, 0.6, 0, 0, 0, 0, 0, 0]), np.eye(8)[1]
+    trk = Tracker(TrackerConfig(device="cpu"))
+    trk.mem.nodes = [_seen(0, couch, a, 30), _seen(1, end, other, 3), _seen(2, end, other, 9), _seen(3, end + 5.0, other, 3),
+                     _seen(4, couch[np.linalg.norm(couch - couch[0], axis=1) < 0.15], other, 3)]
+    assert trk.mem.held() == {1}                                # seen often, alone somewhere, or small (a book on it): shown
+    trk.parts.inside[4, 0] = 1
+    assert trk.mem.held() == {1, 4}                             # small, but it lay inside the couch's mask
+    parts, mem = Parts(PartsConfig()), trk.mem
+    mem.nodes = [_seen(0, couch, a, 30), _seen(1, end, like, 3)]
+    parts.step(mem, 21)
+    assert len(mem.nodes) == 2                                  # not its turn
+    parts.step(mem, 21, now=True)
+    assert mem.resolve(1) == 0                                  # never in one image, alike, all of it on the couch: a fragment
+
+
 def test_one_detection_per_track():
     from sgn.core.structures import one_per_track
     m = np.zeros((3, 4, 4), bool)

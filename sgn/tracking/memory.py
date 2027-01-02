@@ -96,6 +96,7 @@ class Memory:
         self.events: list[tuple[int, int, str]] = []   # (frame, tid, born | revived | dormant | deleted | merged)
         self.alias: dict[int, int] = {}                # merged-away tid -> tid that absorbed it
         self.distinct: set = set()                     # tid pairs seen in one frame with separate masks
+        self.held = set                                # call: tids a scene graph should not show yet (Parts.held)
 
     # -------------------------------------------------------------------------------------------------- shape
     def _view_points(self, det: Detection) -> np.ndarray:
